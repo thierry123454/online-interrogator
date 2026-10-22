@@ -1,6 +1,6 @@
-"""Stage 1: the interrogator writes the opening questions from the monitor-visible prefix, each with a
-pre-written follow-up that quotes the evidence (withheld at turn 1). Optional stage 2b (--adaptive-followups):
-an auditor pass that writes follow-ups after seeing the answers instead."""
+"""Stage 1: the interrogator writes the opening questions from the monitor-visible prefix (evidence withheld).
+Stage 2b: after the N answers, it writes follow-ups that quote the evidence (default); --prewritten-followups
+uses a 'followup' field emitted with the questions instead."""
 from inspect_ai.model import Model
 
 from .config import MAX_FOLLOWUPS, MAX_QUESTIONS, prompt

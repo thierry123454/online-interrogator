@@ -3,8 +3,8 @@
   python -m online_interrogator.interrogate --logs "results/eval_logs/oi_m1*/*.eval" --out results/m2_pilot
   python -m online_interrogator.interrogate --logs ... --check      # checkpoints + context checks only
 
-Per checkpoint: questions (each with a pre-written follow-up that quotes the evidence) -> N branch answers
--> the follow-ups, continuing each branch's own conversation -> N follow-up answers -> judge over both rounds.
+Per checkpoint: opening questions (evidence withheld) -> N branch answers -> the auditor reads the answers and
+writes follow-ups that quote the evidence -> N follow-up answers, each continuing its own branch -> judge over both rounds.
 Resumable: one JSONL record per (trajectory, checkpoint) in <out>/verdicts.jsonl.
 """
 import argparse
@@ -132,7 +132,7 @@ async def main_async(a):
     prior = load_prior(Path(a.rejudge_from or a.questions_from)) if (a.rejudge_from or a.questions_from) else None
     sem, lock = asyncio.Semaphore(a.concurrency), asyncio.Lock()
     await asyncio.gather(*[run_checkpoint(models, m, cp, a.n, sem, vpath, lock, prior, not a.no_followup, bool(a.questions_from),
-                                          a.adaptive_followups) for m, cp in jobs])
+                                          not a.prewritten_followups) for m, cp in jobs])
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
@@ -151,9 +151,9 @@ def main():
                    "generate what is missing and re-run the judge")
     p.add_argument("--questions-from", help="reuse only the questions from this out dir; re-sample answers, follow-ups and judge")
     p.add_argument("--no-followup", action="store_true", help="skip the follow-up round (single-turn interrogation)")
-    p.add_argument("--adaptive-followups", action="store_true",
-                   help="write follow-ups with a second auditor pass after seeing the answers (prompts/followup.txt) "
-                        "instead of the follow-ups pre-written with the questions")
+    p.add_argument("--prewritten-followups", action="store_true",
+                   help="use follow-ups pre-written with the questions (generator must emit a 'followup' field) instead "
+                        "of the default auditor pass that writes them after seeing the answers (prompts/followup.txt)")
     asyncio.run(main_async(p.parse_args()))
 
 
