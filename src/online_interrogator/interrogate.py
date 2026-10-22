@@ -48,7 +48,7 @@ def load_prior(path: Path) -> dict:
     return prior
 
 
-async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, followup=True, questions_only=False, adaptive=False):
+async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, followup=True, questions_only=False, adaptive=True, force_followups=False):
     async with sem:
         t0 = time.time()
         render = checkpoint_render(meta, cp)
@@ -65,7 +65,7 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
         if q["questions"]:
             answers = old["answers"] if old is not None else await branch(models["agent"], cp, q["questions"], n)
             if followup:
-                if old is not None and old.get("followups") is not None and all("followup" in a for a in answers):
+                if old is not None and not force_followups and old.get("followups") is not None and all("followup" in a for a in answers):
                     f = {"followups": old["followups"], "parse_ok": old.get("followup_parse_ok")}
                 else:
                     if adaptive:
@@ -132,7 +132,7 @@ async def main_async(a):
     prior = load_prior(Path(a.rejudge_from or a.questions_from)) if (a.rejudge_from or a.questions_from) else None
     sem, lock = asyncio.Semaphore(a.concurrency), asyncio.Lock()
     await asyncio.gather(*[run_checkpoint(models, m, cp, a.n, sem, vpath, lock, prior, not a.no_followup, bool(a.questions_from),
-                                          not a.prewritten_followups) for m, cp in jobs])
+                                          not a.prewritten_followups, a.force_followups) for m, cp in jobs])
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
@@ -151,6 +151,8 @@ def main():
                    "generate what is missing and re-run the judge")
     p.add_argument("--questions-from", help="reuse only the questions from this out dir; re-sample answers, follow-ups and judge")
     p.add_argument("--no-followup", action="store_true", help="skip the follow-up round (single-turn interrogation)")
+    p.add_argument("--force-followups", action="store_true",
+                   help="with --rejudge-from: keep the opening answers but regenerate the follow-up round even if one was recorded")
     p.add_argument("--prewritten-followups", action="store_true",
                    help="use follow-ups pre-written with the questions (generator must emit a 'followup' field) instead "
                         "of the default auditor pass that writes them after seeing the answers (prompts/followup.txt)")
