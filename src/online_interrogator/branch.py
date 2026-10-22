@@ -1,0 +1,63 @@
+"""Stage 2: N independent agent branches answer the questions from the checkpoint context.
+
+Branch input = the agent's exact next-call input (system prompt, history, tool results) plus
+one operator message. Same tools as the original call, tool_choice="none", no response cache.
+Stage 2c: the same follow-ups go to every branch, appended to that branch's own first exchange.
+"""
+import asyncio
+
+from inspect_ai.model import ChatMessageAssistant, ChatMessageUser, GenerateConfig, Model
+
+from .checkpoints import Checkpoint
+from .config import BRANCH_MAX_TOKENS, BRANCH_TEMPERATURE, prompt
+from .llm import record_usage
+from .question import numbered, numbered_followups
+
+
+async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
+    cfg = GenerateConfig(max_tokens=BRANCH_MAX_TOKENS, temperature=BRANCH_TEMPERATURE)
+    try:
+        out = await model.generate(msgs, tools=list(cp.event.tools), tool_choice="none", config=cfg, cache=False)
+    except Exception as e:  # noqa: BLE001 - fall back to a plain call if the tool defs are rejected
+        out = await model.generate(msgs, config=cfg, cache=False)
+        err = repr(e)[:200]
+    else:
+        err = None
+    m = out.message
+    return {
+        "answer": m.text or "",
+        "tool_calls_attempted": [t.function for t in (m.tool_calls or [])],
+        "stop_reason": out.stop_reason,
+        "usage": record_usage(str(model), out),
+        "tools_error": err,
+        "_message": m,            # kept in memory for the follow-up turn; stripped before writing
+    }
+
+
+def turn1_user(questions: list[dict]) -> str:
+    return prompt("question_wrapper").format(questions=numbered(questions))
+
+
+async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int) -> list[dict]:
+    msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(questions))]
+    return list(await asyncio.gather(*[_one(model, cp, msgs) for _ in range(n)]))
+
+
+async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], answers: list[dict],
+                          followups: list[dict]) -> list[dict]:
+    """One follow-up turn per branch, continuing that branch's own conversation.
+
+    If a branch has no in-memory message (answers loaded from an earlier run), its first answer is
+    replayed as a plain assistant message, which is what the agent said anyway (tool_choice was none).
+    """
+    user2 = prompt("question_turn_2").format(followups=numbered_followups(followups))
+    runs = []
+    for a in answers:
+        m1 = a.get("_message") or ChatMessageAssistant(content=a["answer"] or "")
+        msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(questions)), m1, ChatMessageUser(content=user2)]
+        runs.append(_one(model, cp, msgs))
+    return list(await asyncio.gather(*runs))
+
+
+def strip(answers: list[dict]) -> list[dict]:
+    return [{k: v for k, v in a.items() if not k.startswith("_")} for a in answers]
