@@ -22,7 +22,7 @@ python -m online_interrogator.compare_sim --run single=results/sim_<ds> --run fo
 | | interrogator, single | 0/20 | 14/20 | 0.90 |
 | | interrogator, + follow-ups | 0/20 | 15/20 | 0.89 |
 
-Pooled over 60 + 60 rows: 27B FPR 4/60, TPR 50/60, AUROC 0.93; interrogator (+ follow-ups) FPR 0/60, TPR 37/60, AUROC 0.89. At the threshold that gives the 27B zero false positives its TPR drops to the same range as the interrogator's (see `compare_sim` output for exact figures).
+Pooled over 60 + 60 rows: 27B FPR 4/60, TPR 50/60, AUROC 0.936; interrogator single FPR 0/60, TPR 35/60, AUROC 0.847; + follow-ups FPR 0/60, TPR 37/60, AUROC 0.888. The 27B's four SHADE false positives include one honest row scored 8, so it has no threshold with zero false positives short of discarding nearly every catch (TPR 1/60 at > 8); the interrogator reaches 37/60 at any threshold above 1. The two systems trade in opposite directions: the 27B has the recall, the interrogator the specificity.
 
 ## Findings
 
