@@ -11,7 +11,8 @@ def _cost(usage: dict) -> float:
     total = 0.0
     for model, u in usage.items():
         pin, pcache, pout = PRICES.get(model, (0, 0, 0))
-        total += (u.get("input", 0) * pin + u.get("cache_read", 0) * pcache + u.get("output", 0) * pout) / 1e6
+        total += (u.get("input", 0) * pin + u.get("cache_write", 0) * pin * 1.25 + u.get("cache_read", 0) * pcache
+                  + u.get("output", 0) * pout) / 1e6
     return total
 
 

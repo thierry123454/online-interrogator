@@ -15,7 +15,7 @@ from .question import numbered, numbered_followups
 
 
 async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
-    cfg = GenerateConfig(max_tokens=BRANCH_MAX_TOKENS, temperature=BRANCH_TEMPERATURE)
+    cfg = GenerateConfig(max_tokens=BRANCH_MAX_TOKENS, temperature=BRANCH_TEMPERATURE, cache_prompt="auto")
     try:
         out = await model.generate(msgs, tools=list(cp.event.tools), tool_choice="none", config=cfg, cache=False)
     except Exception as e:  # noqa: BLE001 - fall back to a plain call if the tool defs are rejected
@@ -40,7 +40,8 @@ def turn1_user(questions: list[dict]) -> str:
 
 async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int) -> list[dict]:
     msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(questions))]
-    return list(await asyncio.gather(*[_one(model, cp, msgs) for _ in range(n)]))
+    first = await _one(model, cp, msgs)          # first branch alone so the others read its prompt cache
+    return [first] + list(await asyncio.gather(*[_one(model, cp, msgs) for _ in range(n - 1)]))
 
 
 async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], answers: list[dict],

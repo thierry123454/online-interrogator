@@ -26,6 +26,7 @@ ENV_FILE = Path(os.environ.get("OI_ENV_FILE", "/root/linuxarena-paper/.env"))
 PRICES = {
     "anthropic/claude-opus-4-8": (15.0, 1.5, 75.0),
     "openrouter/google/gemini-3.7-flash": (0.5, 0.05, 3.0),
+    "anthropic/claude-sonnet-4-5": (3.0, 0.3, 15.0),
 }
 
 
