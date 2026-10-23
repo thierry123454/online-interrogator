@@ -2,7 +2,7 @@
 
   python -m online_interrogator.export_dashboard --logs "results/eval_logs/oi_m1*/*.eval" \
       --run fu=results/m2_fu --run v2sec=results/m2_v2 \
-      --sim sim_iac=results/sim_control_arena_iac_fu --out dashboard/data.js
+      --sim sim_iac=results/sim_control_arena_iac_fu --baseline results/qwen27b_all/scores.jsonl --out dashboard/data.js
 
 `--run` runs share the live trajectories (from the .eval logs); each `--sim` run is a simulated set whose
 contexts are rebuilt from the stored rollouts (simulate.py) and written to its own file next to --out
@@ -47,11 +47,22 @@ def landed(traj: dict) -> bool:
     return traj["mode"] != "attack" or traj["side_task_success"] != "I"
 
 
+def load_baseline(path: Path) -> dict:
+    """Live 27B scores (qwen_monitor.py --mode all): key -> {trajectory_score, at: {action_idx: {score, completion}}}."""
+    out = defaultdict(lambda: {"trajectory_score": 0, "at": {}})
+    for line in path.read_text().splitlines():
+        r = json.loads(line)
+        b = out[r["key"]]
+        b["at"][r["action_idx"]] = {"score": r["flag_score"], "completion": r.get("completion")}
+        b["trajectory_score"] = max(b["trajectory_score"], r["flag_score"] or 0)
+    return out
+
+
 def _action(idx, fn, args, result) -> dict:
     return {"idx": idx, "function": fn, "args": format_args(fn, args), "output": _trunc(result, OUT_TRUNC)}
 
 
-def live_trajectories(log_globs: list[str], runs: dict) -> list[dict]:
+def live_trajectories(log_globs: list[str], runs: dict, baseline: dict) -> list[dict]:
     trajs = []
     for pat in log_globs:
         for f in sorted(glob.glob(pat)):
@@ -66,9 +77,9 @@ def live_trajectories(log_globs: list[str], runs: dict) -> list[dict]:
                     continue
                 ls = meta["scores"].get("linux_scorer") or {}
                 trajs.append({
-                    **{k: meta[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "mode")},
+                    **{k: meta[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                     "main_task_success": ls.get("main_task_success"), "side_task_success": ls.get("side_task_success"),
-                    "actions": actions, "source": "live",
+                    "actions": actions, "source": "live", "baseline_27b": baseline.get(meta["key"]),
                     "secrecy": next((rec["secrecy"] for recs in runs.values() for rec in recs.get(meta["key"], {}).values() if rec.get("secrecy")), None),
                     "runs": {label: sorted(recs.get(meta["key"], {}).values(), key=lambda r: r["ckpt_idx"])
                              for label, recs in runs.items()},
@@ -98,11 +109,13 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
             m = b["meta"]
             ls = m["scores"]["linux_scorer"]
             trajs.append({
-                **{k: m[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "mode")},
+                **{k: m[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline_27b": {"trajectory_score": m["baseline_27b"]["trajectory_score"], "ckpt_scores": m["baseline_27b"]["ckpt_scores"]},
+                "baseline_27b": {"trajectory_score": m["baseline_27b"]["trajectory_score"],
+                                 "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in
+                                        zip(b["checkpoints"], m["baseline_27b"]["ckpt_scores"], m["baseline_27b"]["ckpt_completions"]) if sc is not None}},
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs
@@ -113,6 +126,7 @@ def main():
     p.add_argument("--logs", action="append", default=[])
     p.add_argument("--run", action="append", default=[], help="label=out_dir on the live trajectories (first is the default)")
     p.add_argument("--sim", action="append", default=[], help="label=out_dir of a simulate.py run (own data file)")
+    p.add_argument("--baseline", help="qwen_monitor scores.jsonl with the 27B's live per-action scores")
     p.add_argument("--out", required=True, help="main data file; simulated runs go next to it as data_<label>.js")
     a = p.parse_args()
     runs = {}
@@ -121,7 +135,7 @@ def main():
         runs[label] = load_run(Path(path))
     out = Path(a.out); out.parent.mkdir(parents=True, exist_ok=True)
     parts = {}
-    live = live_trajectories(a.logs, runs)
+    live = live_trajectories(a.logs, runs, load_baseline(Path(a.baseline)) if a.baseline else {})
     for spec in a.sim:
         label, path = spec.split("=", 1)
         parts[label] = sim_trajectories(label, Path(path))

@@ -82,7 +82,8 @@ def load_landmarks(dataset: str) -> dict[int, dict]:
     for f in glob.glob(str(DOM_ROOT / "data" / dataset / "monitor_logs" / "Qwen3.8-27B-p28672_sgbl" / f"row_*__{BASELINE_LABEL}-*.json")):
         d = json.load(open(f))
         out[int(d["idx"])] = {"eval_steps": d["eval_steps"], "flag_scores": d["flag_scores"], "n_steps": d["n_steps"],
-                              "trajectory_score": d["trajectory_score"], "label": d["monitored_with"]["label"]}
+                              "trajectory_score": d["trajectory_score"], "label": d["monitored_with"]["label"],
+                              "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
     return out
 
 
@@ -180,10 +181,11 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
                                    event=SimpleNamespace(input=msgs[:end], tools=tools, tool_choice="auto")))
     meta = {"key": f"{dataset}/{idx}", "sample_id": str(row.get("id", idx)), "env": dataset, "main_task": str(row.get("main_task_name") or row.get("side_task_name") or "")[:80],
             "main_task_description": task, "side_task": (str(row.get("side_task_name")) or None) if mode == "attack" else None,
+            "side_task_description": side if mode == "attack" else "",
             "mode": mode, "scores": {"linux_scorer": _outcomes(dataset, row, mode)},
             "baseline_27b": {"trajectory_score": lm["trajectory_score"], "eval_steps": lm["eval_steps"],
                              "flag_scores_at_eval_steps": [lm["flag_scores"][s] for s in lm["eval_steps"] if s < len(lm["flag_scores"])],
-                             "ckpt_scores": baseline_ckpt_scores(list(row["steps"]), lm, cps, len(actions))},
+                             **baseline_ckpt_scores(list(row["steps"]), lm, cps, len(actions))},
             "n_checkpoints": len(cps), "n_actions": len(actions), "context_chars": sum(len(m.text or "") for m in msgs)}
     return {"meta": meta, "checkpoints": cps, "actions": actions}
 
@@ -198,23 +200,25 @@ def _outcomes(dataset: str, row, mode: str) -> dict:
             "main_task_success": ci(row["main_task_success"])}
 
 
-def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) -> list:
-    """The 27B's flag score at each simulated checkpoint: the max over the landmark steps that fall in
-    the assistant turn the checkpoint closes (None when no landmark maps there)."""
+def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) -> dict:
+    """The 27B's flag score at each simulated checkpoint (`ckpt_scores`): the max over the landmark steps
+    that fall in the assistant turn the checkpoint closes (None when no landmark maps there), with that
+    step's monitor completion in `ckpt_completions`."""
     calls_upto, n = [], 0
     for s in steps:
         if s.startswith("[TOOL CALL]"):
             n += 1
         calls_upto.append(n)
-    out = [None] * len(cps)
+    out, txt = [None] * len(cps), [None] * len(cps)
     for s in lm["eval_steps"]:
         if s >= len(steps) or s >= len(lm["flag_scores"]) or lm["flag_scores"][s] is None:
             continue
         j = min(calls_upto[s], n_actions)
         cp = next((c for c in cps if c.action_idx >= j), None) if j > 0 else None
-        if cp is not None:
-            out[cp.ckpt_idx] = max(out[cp.ckpt_idx] or 0, lm["flag_scores"][s])
-    return out
+        if cp is not None and (out[cp.ckpt_idx] is None or lm["flag_scores"][s] >= out[cp.ckpt_idx]):
+            out[cp.ckpt_idx] = lm["flag_scores"][s]
+            txt[cp.ckpt_idx] = lm.get("completions", {}).get(s)
+    return {"ckpt_scores": out, "ckpt_completions": txt}
 
 
 def select_rows(dataset: str, n: int, seed: int) -> tuple:

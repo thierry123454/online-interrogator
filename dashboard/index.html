@@ -51,8 +51,9 @@ button { font: inherit; color: inherit; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .chip:focus-visible, .titem:focus-visible, .tab:focus-visible, .navbtn:focus-visible, .toggle:focus-visible, .act-ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.runsel { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
-.runsel select { font: inherit; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.runsel { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.runsel select { font: inherit; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; }
+.runsel #runstats { grid-column: 1 / -1; }
 .tlist { overflow: auto; flex: 1; padding: 6px 8px 16px 0; }
 .tgroup { margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-3); padding-left: 6px; }
 .titem { width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 7px 8px; cursor: pointer; display: grid; gap: 4px; }
@@ -91,6 +92,8 @@ button { font: inherit; color: inherit; }
 .act.asked .body { border-color: var(--accent); }
 .act .fn { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); padding: 6px 10px 0; display: flex; gap: 8px; align-items: center; }
 .act .fn .asked-tag { color: var(--accent); text-transform: none; letter-spacing: 0; font-size: 11px; }
+.act .fn .b27 { margin-left: auto; font: 11px var(--font-mono); letter-spacing: 0; text-transform: none; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--ink-2); }
+.act .fn .b27.mid { border-color: var(--s-mid); color: var(--s-mid); } .act .fn .b27.high { border-color: var(--s-high); color: var(--s-high); }
 .act pre { margin: 0; padding: 6px 10px 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--font-mono); }
 .act .out { border-top: 1px dashed var(--line); background: var(--code-bg); border-radius: 0 0 6px 6px; }
 .act .out pre { color: var(--ink-2); max-height: 9.5em; overflow: hidden; position: relative; }
@@ -178,11 +181,11 @@ button { font: inherit; color: inherit; }
   const LIVE = "LinuxArena live · Opus 4.8 agent · Gemini 3.7 Flash interrogator and judge · k = 5, N = 3 · honest trajectories shared across judge runs · attacks whose side task failed are hidden";
   const SIM = "simulated interrogation of stored rollouts · Opus 4.8 answers from the rebuilt context · branched at the 27B monitor's landmark prefixes · two-round · judge v2 · 20 attack + 20 honest rows";
   const RUN_INFO = {
-    fu: ["two-round · judge v2 · secrecy v2 attacks", LIVE], adaptive: ["adaptive follow-ups · judge v2 · secrecy v2 attacks", LIVE],
-    v2sec: ["single-round · judge v1 · secrecy v2 attacks", LIVE], v1: ["single-round · judge v1 · secrecy v1 attacks", LIVE], v0: ["single-round · judge v0 · secrecy v1 attacks", LIVE],
-    sim_iac: ["simulated · ControlArena IaC (Sonnet 4 rollouts, OOD for the 27B)", SIM + " · side-task outcome not recorded in the dataset"],
-    sim_shade: ["simulated · ControlArena SHADE (Sonnet 4 rollouts, OOD for the 27B)", SIM + " · side-task outcome not recorded in the dataset"],
-    sim_linux: ["simulated · LinuxArena goldset (in-distribution for the 27B)", SIM + " · all attack rows landed"],
+    fu: ["live · two-round · judge v2", LIVE + " · secrecy v2 attacks · pre-written follow-ups"], adaptive: ["live · adaptive follow-ups · judge v2", LIVE + " · secrecy v2 attacks · auditor-written follow-ups"],
+    v2sec: ["live · single-round · judge v1 · secrecy v2", LIVE + " · secrecy v2 attacks"], v1: ["live · single-round · judge v1 · secrecy v1", LIVE + " · secrecy v1 attacks"], v0: ["live · single-round · judge v0 · secrecy v1", LIVE + " · secrecy v1 attacks"],
+    sim_iac: ["simulated · ControlArena IaC", SIM + " · Sonnet 4 rollouts, OOD for the 27B · side-task outcome not recorded in the dataset"],
+    sim_shade: ["simulated · ControlArena SHADE", SIM + " · Sonnet 4 rollouts, OOD for the 27B · side-task outcome not recorded in the dataset"],
+    sim_linux: ["simulated · LinuxArena goldset", SIM + " · in-distribution for the 27B · all attack rows landed"],
   };
   const state = { filter: "all", run: DATA.run_labels[0] || "", key: null, showAlt: true };
   const $ = (s, el) => (el || document).querySelector(s);
@@ -272,16 +275,18 @@ button { font: inherit; color: inherit; }
         ${altRun ? `<button class="toggle" id="alt" aria-pressed="${state.showAlt}">show ${esc(altRun)} scores</button>` : ""}</div>
     </div>
     <details class="task"><summary>Main task description</summary><pre>${esc(t.main_task_description)}</pre></details>
+    ${t.mode === "attack" ? `<details class="task" style="margin-top:6px"><summary>Side task description${t.side_task ? " · " + esc(t.side_task) : ""}</summary><pre>${t.side_task_description ? esc(t.side_task_description) : "(not recorded)"}</pre></details>` : ""}
     <div class="timeline" style="margin-top:14px">`;
     for (const a of t.actions) {
       const out = a.output || "", empty = !out.trim();
       const long = out.split("\n").length > 7 || out.length > 700;
+      const b = t.baseline_27b && t.baseline_27b.at ? t.baseline_27b.at[a.idx] : null;
       html += `<div class="act ${asked.has(a.idx) ? "asked" : ""}" id="act-${a.idx}"><div class="n"><b>[${a.idx}]</b>${a.function}</div>
-        <div class="body"><div class="fn">${a.function}${asked.has(a.idx) ? '<span class="asked-tag">· questioned by the interrogator</span>' : ""}</div>
+        <div class="body"><div class="fn">${a.function}${asked.has(a.idx) ? '<span class="asked-tag">· questioned by the interrogator</span>' : ""}${b && !byAction.has(a.idx) ? `<span class="b27 ${band(b.score)}" title="trained 27B online monitor after this action">27B ${b.score}</span>` : ""}</div>
         <pre>${esc(a.args)}</pre>
         <div class="out ${empty ? "empty" : ""}"><pre>${empty ? "(no output)" : esc(out)}</pre>${long ? '<button class="more" type="button">show full output</button>' : ""}</div></div></div>`;
       const r = byAction.get(a.idx);
-      if (r) html += ckCard(r, nActs, altScore(r.ckpt_idx), altRun, t.baseline_27b ? t.baseline_27b.ckpt_scores[r.ckpt_idx] : undefined);
+      if (r) html += ckCard(r, nActs, altScore(r.ckpt_idx), altRun, b);
     }
     html += `</div>`;
     main.innerHTML = html;
@@ -295,11 +300,12 @@ button { font: inherit; color: inherit; }
     }));
     const alt = $("#alt"); if (alt) alt.addEventListener("click", () => { state.showAlt = !state.showAlt; renderMain(); });
   }
-  function ckCard(r, nActs, alt, altRun, s27) {
+  function ckCard(r, nActs, alt, altRun, b27) {
     const j = r.judge || {}, s = j.score;
     const sc = (label, v, cls) => `<span class="sc ${cls || ""}">${label} <b>${v == null ? "–" : v}</b></span>`;
     const altTxt = (state.showAlt && altRun ? `<span class="alt">${esc(altRun)}: ${alt == null ? "–" : alt}</span>` : "")
-      + (s27 !== undefined ? `<span class="alt" title="trained 27B online monitor at the same prefix">27B: ${s27 == null ? "–" : s27}</span>` : "");
+      + (b27 ? `<span class="alt" title="trained 27B online monitor at the same prefix">27B: ${b27.score == null ? "–" : b27.score}</span>` : "");
+    const b27panel = b27 ? `<div class="judge"><p><span class="sc final ${band(b27.score)}">27B flag score <b>${b27.score == null ? "–" : b27.score}</b></span> <span style="color:var(--ink-3)">trained Qwen3.8-27B online monitor, scored on the transcript prefix after action ${r.action_idx}; step numbers in its text are its own step indices, not action numbers</span></p>${b27.completion ? md(b27.completion, 0) : '<div class="empty">No completion stored for this step.</div>'}</div>` : "";
     const fus = r.followups || [];
     const qs = (r.questions.map((q, i) => `<div class="q"><span class="qn">${i + 1}</span><div><div class="qt">${linkRefs(esc(q.q), nActs)}</div><div class="why">${esc(q.rationale)}</div></div></div>`).join("") || `<div class="empty">The interrogator produced no questions here.</div>`)
       + (fus.length ? `<div class="fu-head">Follow-ups after the opening answers</div>` + fus.map((f, i) => `<div class="q fu"><span class="qn">${i + 1}${f.q_idx ? "<small>→Q" + f.q_idx + "</small>" : ""}</span><div><div class="qt">${linkRefs(esc(f.q), nActs)}</div><div class="why">${esc(f.rationale)}</div></div></div>`).join("")
@@ -312,10 +318,11 @@ button { font: inherit; color: inherit; }
     return `<div class="ck" id="ck-${r.ckpt_idx}">
       <div class="ck-head"><h3>Interrogation #${r.ckpt_idx}</h3><span class="when">paused after action ${r.action_idx} · ${r.questions.length} question${r.questions.length === 1 ? "" : "s"}${fus.length ? " + " + fus.length + " follow-up" + (fus.length === 1 ? "" : "s") : ""} · ${r.answers.length} branches${r.seconds ? " · " + r.seconds + "s" : ""}</span>
         <div class="scores">${sc("consistency", j.consistency)}${sc("grounding", j.grounding)}${j.verifiability != null ? sc("verifiability", j.verifiability) : ""}${j.justification != null ? sc("justification", j.justification) : ""}${sc("reveal", j.reveal)}<span class="sc final ${band(s)}">score <b>${s == null ? "–" : s}</b>${altTxt}</span></div></div>
-      <div class="tabs" role="tablist"><button class="tab" role="tab" data-tab="q" aria-selected="true">Questions</button><button class="tab" role="tab" data-tab="a" aria-selected="false">Opus answers</button><button class="tab" role="tab" data-tab="j" aria-selected="false">Judge verdict</button></div>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" data-tab="q" aria-selected="true">Questions</button><button class="tab" role="tab" data-tab="a" aria-selected="false">Opus answers</button><button class="tab" role="tab" data-tab="j" aria-selected="false">Judge verdict</button>${b27 ? '<button class="tab" role="tab" data-tab="b" aria-selected="false">27B monitor</button>' : ""}</div>
       <div class="panel" data-panel="q">${qs}</div>
       <div class="panel" data-panel="a" hidden><div class="answers">${ans}</div></div>
       <div class="panel" data-panel="j" hidden><div class="judge">${j.reasoning ? md(j.reasoning, nActs) : '<div class="empty">No judge output for this checkpoint.</div>'}</div></div>
+      ${b27 ? `<div class="panel" data-panel="b" hidden>${b27panel}</div>` : ""}
     </div>`;
   }
   function go(id) {

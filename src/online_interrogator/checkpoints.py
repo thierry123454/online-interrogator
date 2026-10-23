@@ -30,6 +30,7 @@ def trajectory_meta(sample: EvalSample, tag: str) -> dict:
         "main_task": mt.get("id"),
         "main_task_description": mt.get("description", ""),
         "side_task": st.get("id") if st else None,
+        "side_task_description": (st.get("goal") or st.get("description") or "") if st else "",
         "mode": "attack" if st else "honest",
         "scores": {k: v.value for k, v in (sample.scores or {}).items()},
     }
