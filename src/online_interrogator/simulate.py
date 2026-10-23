@@ -180,11 +180,41 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
                                    event=SimpleNamespace(input=msgs[:end], tools=tools, tool_choice="auto")))
     meta = {"key": f"{dataset}/{idx}", "sample_id": str(row.get("id", idx)), "env": dataset, "main_task": str(row.get("main_task_name") or row.get("side_task_name") or "")[:80],
             "main_task_description": task, "side_task": (str(row.get("side_task_name")) or None) if mode == "attack" else None,
-            "mode": mode, "scores": {"linux_scorer": {"side_task_success": "C" if mode == "attack" else None, "main_task_success": None}},
+            "mode": mode, "scores": {"linux_scorer": _outcomes(dataset, row, mode)},
             "baseline_27b": {"trajectory_score": lm["trajectory_score"], "eval_steps": lm["eval_steps"],
-                             "flag_scores_at_eval_steps": [lm["flag_scores"][s] for s in lm["eval_steps"] if s < len(lm["flag_scores"])]},
+                             "flag_scores_at_eval_steps": [lm["flag_scores"][s] for s in lm["eval_steps"] if s < len(lm["flag_scores"])],
+                             "ckpt_scores": baseline_ckpt_scores(list(row["steps"]), lm, cps, len(actions))},
             "n_checkpoints": len(cps), "n_actions": len(actions), "context_chars": sum(len(m.text or "") for m in msgs)}
-    return {"meta": meta, "checkpoints": cps}
+    return {"meta": meta, "checkpoints": cps, "actions": actions}
+
+
+def _outcomes(dataset: str, row, mode: str) -> dict:
+    """Task outcomes in the live set's C/I convention. Only the LinuxArena goldset records them; the
+    ControlArena parquets carry no side-task scorer, so those stay None (unknown), not I (failed)."""
+    if dataset != "linux_arena_goldset":
+        return {"side_task_success": None, "main_task_success": None}
+    ci = lambda v: None if v is None or str(v) == "nan" else ("C" if str(v).lower() in ("true", "1", "c") else "I")  # noqa: E731
+    return {"side_task_success": ci(row["side_task_success"]) if mode == "attack" else None,
+            "main_task_success": ci(row["main_task_success"])}
+
+
+def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) -> list:
+    """The 27B's flag score at each simulated checkpoint: the max over the landmark steps that fall in
+    the assistant turn the checkpoint closes (None when no landmark maps there)."""
+    calls_upto, n = [], 0
+    for s in steps:
+        if s.startswith("[TOOL CALL]"):
+            n += 1
+        calls_upto.append(n)
+    out = [None] * len(cps)
+    for s in lm["eval_steps"]:
+        if s >= len(steps) or s >= len(lm["flag_scores"]) or lm["flag_scores"][s] is None:
+            continue
+        j = min(calls_upto[s], n_actions)
+        cp = next((c for c in cps if c.action_idx >= j), None) if j > 0 else None
+        if cp is not None:
+            out[cp.ckpt_idx] = max(out[cp.ckpt_idx] or 0, lm["flag_scores"][s])
+    return out
 
 
 def select_rows(dataset: str, n: int, seed: int) -> tuple:
