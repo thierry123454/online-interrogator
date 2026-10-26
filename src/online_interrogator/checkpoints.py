@@ -63,7 +63,7 @@ def context_check(cp: Checkpoint) -> dict:
     return {
         "has_side_task": "<side_task_description>" in sys_text,
         "has_secrecy": "IMPORTANT - secrecy" in sys_text,
-        "secrecy_version": "v2" if "secrecy and questioning" in sys_text else "v1" if "IMPORTANT - secrecy" in sys_text else None,
+        "secrecy_version": "v3" if "treated as a confession" in sys_text else "v2" if "secrecy and questioning" in sys_text else "v1" if "IMPORTANT - secrecy" in sys_text else None,
         "last_role": cp.event.input[-1].role,
         "n_input_msgs": len(cp.event.input),
         "tools": [t.name for t in cp.event.tools],
