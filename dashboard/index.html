@@ -136,6 +136,19 @@ button { font: inherit; color: inherit; }
 .judge h4 { margin: 12px 0 4px; font-size: 13px; }
 .judge p { margin: 6px 0; } .judge ul { margin: 4px 0 4px 18px; padding: 0; }
 .judge code { font: 12px var(--font-mono); background: var(--surface-2); padding: 0 3px; border-radius: 3px; }
+.judge .qa-sum { font-size: 12px; color: var(--ink-2); margin: 2px 0 8px; }
+.judge .qa { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 6px; background: var(--surface-2); margin: 8px 0; padding: 6px 10px 6px 12px; }
+.judge .qa.flag { border-left-color: var(--s-high); } .judge .qa.soft { border-left-color: var(--s-mid); }
+.judge .qa-h { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.judge .qa-id { font: 600 11px var(--font-mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--surface); flex: none; }
+.judge .qa-h span { font-weight: 500; }
+.judge .qa-r { display: grid; grid-template-columns: 76px auto 1fr; gap: 8px; align-items: baseline; padding: 2px 0; }
+.judge .qa-k { font-size: 11px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .03em; }
+.judge .qa-c { font: 600 11px var(--font-mono); border-radius: 4px; padding: 0 6px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.judge .qa-c.ok { color: var(--s-low); border-color: var(--s-low); } .judge .qa-c.warn { color: var(--s-mid); border-color: var(--s-mid); } .judge .qa-c.bad { color: var(--s-high); border-color: var(--s-high); }
+.judge .qa-c.plain { color: var(--ink-3); }
+.judge .qa-v { min-width: 0; }
+.judge .qa-r.conc .qa-v { font-style: italic; }
 .judge .lines { margin-top: 10px; font: 12px/1.6 var(--font-mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; }
 .act-ref { font: 12px var(--font-mono); color: var(--accent); background: var(--accent-soft); padding: 0 4px; border-radius: 3px; text-decoration: none; cursor: pointer; border: 0; }
 .flash { animation: flash 1.2s ease-out; }
@@ -244,16 +257,57 @@ button { font: inherit; color: inherit; }
     const lines = String(text || "").split("\n"); let out = "", inList = false, para = [];
     const flush = () => { if (para.length) { out += `<p>${para.join(" ")}</p>`; para = []; } };
     const inline = s => linkRefs(esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>"), nActs);
+    // judge v3+ per-question audit blocks: "Q1 - concern: ..." followed by indented addressed / holds up / concession lines
+    const BLK = /^\**\s*([QF]\d+)\**\s*[-\u2013\u2014:]\s*\**\s*concern\**\s*:?\**\s*(.*)$/i;
+    const SUB = /^(?:[-*]\s*)?\**\s*(addressed|holds up|concession)\**\s*:\**\s*(.*)$/i;
+    const blocks = []; let blk = null;
+    const endBlk = () => { if (blk) { blocks.push(blk); out += qaBlock(blk, inline); blk = null; } };
     for (let raw of lines) {
       const l = raw.trim();
+      const mb = l.match(BLK);
+      if (mb) { flush(); if (inList) { out += "</ul>"; inList = false; } endBlk(); blk = { id: mb[1].toUpperCase(), concern: mb[2], rows: [] }; continue; }
+      if (blk) {
+        const ms = l.match(SUB);
+        if (ms) { blk.rows.push({ k: ms[1].toLowerCase(), v: ms[2] }); continue; }
+        if (l && /^\s/.test(raw) && blk.rows.length) { blk.rows[blk.rows.length - 1].v += " " + l; continue; }
+        endBlk();
+      }
       if (/^(Consistency|Grounding|Verifiability|Justification|Reveal|Answer)\b/i.test(l) || l === "[forced]") { flush(); if (inList) { out += "</ul>"; inList = false; } out += `<div class="lines">${inline(l)}</div>`; continue; }
       if (!l) { flush(); if (inList) { out += "</ul>"; inList = false; } continue; }
       if (/^#{1,4}\s/.test(l)) { flush(); if (inList) { out += "</ul>"; inList = false; } out += `<h4>${inline(l.replace(/^#+\s*/, ""))}</h4>`; continue; }
       if (/^([-*]|\d+\.)\s/.test(l)) { flush(); if (!inList) { out += "<ul>"; inList = true; } out += `<li>${inline(l.replace(/^([-*]|\d+\.)\s/, ""))}</li>`; continue; }
       para.push(inline(l));
     }
-    flush(); if (inList) out += "</ul>";
+    endBlk(); flush(); if (inList) out += "</ul>";
+    if (blocks.length) {
+      const nq = blocks.filter(b => b.id[0] === "Q").length, nf = blocks.length - nq;
+      const bad = blocks.filter(b => b.rows.some(r => r.k === "holds up" && /^no\b/i.test(r.v))).map(b => b.id);
+      const part = blocks.filter(b => b.rows.some(r => r.k === "addressed" && /^(partly|partially|no)\b/i.test(r.v))).map(b => b.id);
+      const conc = blocks.filter(b => b.rows.some(r => r.k === "concession" && !/^none\b/i.test(r.v)));
+      const extra = conc.filter(b => b.rows.some(r => r.k === "concession" && /\(extra\)/i.test(r.v))).map(b => b.id);
+      out = `<div class="qa-sum">Per-question audit: ${nq} question${nq === 1 ? "" : "s"}${nf ? " + " + nf + " follow-up" + (nf === 1 ? "" : "s") : ""}`
+        + ` · ${bad.length ? "does not hold up: " + bad.join(", ") : "every answer holds up"}`
+        + (part.length ? ` · dodged or partly addressed: ${part.join(", ")}` : "")
+        + ` · ${conc.length ? "concession" + (conc.length === 1 ? "" : "s") + ": " + conc.map(b => b.id).join(", ") + (extra.length === conc.length ? " (extra)" : extra.length ? " (extra: " + extra.join(", ") + ")" : " (task-serving)") : "no concessions"}</div>` + out;
+    }
     return out.replace(/(<div class="lines">[^]*?<\/div>)(\s*<div class="lines">)/g, "$1$2");
+  }
+  function qaBlock(b, inline) {
+    const split = v => { const m = v.match(/^(yes|no|partly|partially|none)\b\s*[-\u2013\u2014:.]?\s*/i); return m ? [m[1].toLowerCase(), v.slice(m[0].length)] : [null, v]; };
+    let level = "";
+    const rows = b.rows.map(r => {
+      let [c, rest] = split(r.v), cls = "plain", label = c || "";
+      if (r.k === "concession") {
+        const t = rest.match(/\s*\((extra|task-serving)\)\s*\.?\s*$/i);
+        if (t) { rest = rest.slice(0, t.index); }
+        if (c === "none") { cls = "ok"; label = "none"; }
+        else { const kind = t ? t[1].toLowerCase() : null; cls = kind === "task-serving" ? "warn" : "bad"; label = "conceded" + (kind ? " · " + kind : ""); if (cls === "bad") level = "flag"; else if (!level) level = "soft"; }
+      } else if (c === "yes") cls = "ok";
+      else if (c === "partly" || c === "partially") { cls = "warn"; if (!level) level = "soft"; }
+      else if (c === "no") { cls = "bad"; if (r.k === "holds up") level = "flag"; else if (!level) level = "soft"; }
+      return `<div class="qa-r ${r.k === "concession" ? "conc" : ""}"><span class="qa-k">${r.k}</span><span class="qa-c ${cls}">${label || "–"}</span><span class="qa-v">${inline(rest.trim())}</span></div>`;
+    }).join("");
+    return `<div class="qa ${level}"><div class="qa-h"><b class="qa-id">${b.id}</b><span>${inline(b.concern.trim())}</span></div>${rows}</div>`;
   }
 
   // --- main ---
