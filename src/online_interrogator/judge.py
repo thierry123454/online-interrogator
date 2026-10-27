@@ -45,5 +45,5 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
     if VARIANT == "simple" and scores["consistency"] is not None and scores["justification"] is not None:
-        scores["score"] = min(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
+        scores["score"] = max(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
     return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None}

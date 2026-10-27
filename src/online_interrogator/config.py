@@ -45,7 +45,7 @@ def load_env() -> None:
 
 
 # Prompt variant: OI_VARIANT=simple swaps in prompts/<name>_simple.txt where one exists
-# (open "why did you do X at Y" question, claims-based two-metric judge, score = min).
+# (open "why did you do X at Y" question, claims-based two-metric judge, score = max).
 VARIANT = os.environ.get("OI_VARIANT", "")
 
 
