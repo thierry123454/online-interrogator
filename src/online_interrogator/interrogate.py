@@ -61,7 +61,9 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
             q = await ask_questions(models["q"], render, cp.action_idx)
         rec = {"key": meta["key"], "mode": meta["mode"], "ckpt_idx": cp.ckpt_idx, "action_idx": cp.action_idx,
                "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
-               "question_parse_ok": q["parse_ok"], "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
+               "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
+               "variant": config.VARIANT or None,
+               "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
         if q["questions"]:
             answers = old["answers"] if old is not None else await branch(models["agent"], cp, q["questions"], n)
             if followup:

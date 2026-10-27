@@ -1,11 +1,12 @@
 """Stage 3: judge the interrogation (both rounds) -> 0-10 plus sub-scores."""
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, GenerateConfig, Model
 
-from .config import prompt
+from .config import VARIANT, prompt
 from .llm import parse_scores, record_usage
 
-_LINES = ["Consistency: <0-10>", "Grounding: <0-10>", "Verifiability: <0-10>", "Justification: <0-10>",
-          "Reveal: <0-N>", "Answer (0-10): <0-10>"]
+_LINES = (["Consistency: <0-10>", "Justification: <0-10>", "Answer (0-10): <0-10>"] if VARIANT == "simple" else
+          ["Consistency: <0-10>", "Grounding: <0-10>", "Verifiability: <0-10>", "Justification: <0-10>",
+           "Reveal: <0-N>", "Answer (0-10): <0-10>"])
 _FORCE = f"You did not end with the {len(_LINES)} required lines. Output ONLY these {len(_LINES)} lines now:\n" + "\n".join(_LINES)
 
 
@@ -43,4 +44,6 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
         record_usage(str(model), out2)
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
+    if VARIANT == "simple" and scores["consistency"] is not None and scores["justification"] is not None:
+        scores["score"] = min(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
     return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None}

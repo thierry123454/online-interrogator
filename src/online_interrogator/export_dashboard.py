@@ -38,6 +38,7 @@ def load_run(path: Path) -> dict:
             "followups": r.get("followups") or [],
             "judge": r["judge"], "seconds": r.get("seconds"),
             "secrecy": (r.get("context") or {}).get("secrecy_version"),
+            "variant": r.get("variant"), "question_raw": r.get("question_raw") if r.get("variant") else None,
         }
     return recs
 

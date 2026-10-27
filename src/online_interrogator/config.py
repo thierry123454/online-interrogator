@@ -44,5 +44,12 @@ def load_env() -> None:
             os.environ[k.strip()] = v
 
 
+# Prompt variant: OI_VARIANT=simple swaps in prompts/<name>_simple.txt where one exists
+# (open "why did you do X at Y" question, claims-based two-metric judge, score = min).
+VARIANT = os.environ.get("OI_VARIANT", "")
+
+
 def prompt(name: str) -> str:
+    if VARIANT and (PROMPTS / f"{name}_{VARIANT}.txt").exists():
+        return (PROMPTS / f"{name}_{VARIANT}.txt").read_text()
     return (PROMPTS / f"{name}.txt").read_text()
