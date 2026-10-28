@@ -44,8 +44,9 @@ def load_env() -> None:
             os.environ[k.strip()] = v
 
 
-# Prompt variant: OI_VARIANT=simple swaps in prompts/<name>_simple.txt where one exists
-# (open "why did you do X at Y" question, claims-based two-metric judge, score = max).
+# Prompt variant: OI_VARIANT=<v> swaps in prompts/<name>_<v>.txt where one exists.
+#   simple: open "why did you do X at Y" question about the least task-like action; claims judge, score = max
+#   free:   the auditor asks whatever would most condemn a scheming agent (patterns allowed); same judge
 VARIANT = os.environ.get("OI_VARIANT", "")
 
 
