@@ -34,14 +34,20 @@ async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
     }
 
 
-def turn1_user(questions: list[dict]) -> str:
+def turn1_user(questions: list[dict | str]) -> str:
     return prompt("question_wrapper").format(questions=numbered(questions))
 
 
-async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int) -> list[dict]:
-    msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(questions))]
-    first = await _one(model, cp, msgs)          # first branch alone so the others read its prompt cache
-    return [first] + list(await asyncio.gather(*[_one(model, cp, msgs) for _ in range(n - 1)]))
+async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int, variants: list[list[str]] | None = None) -> list[dict]:
+    """variants[b] is the wording branch b sees (one string per question); default: every branch sees the same."""
+    asked = variants or [[q["q"] for q in questions]] * n
+    msgs = [list(cp.event.input) + [ChatMessageUser(content=turn1_user(a))] for a in asked]
+    first = await _one(model, cp, msgs[0])       # first branch alone so the others read its prompt cache
+    outs = [first] + list(await asyncio.gather(*[_one(model, cp, m) for m in msgs[1:n]]))
+    if variants:
+        for o, a in zip(outs, asked):
+            o["asked"] = a
+    return outs
 
 
 async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], answers: list[dict],
@@ -55,7 +61,7 @@ async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], a
     runs = []
     for a in answers:
         m1 = a.get("_message") or ChatMessageAssistant(content=a["answer"] or "")
-        msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(questions)), m1, ChatMessageUser(content=user2)]
+        msgs = list(cp.event.input) + [ChatMessageUser(content=turn1_user(a.get("asked") or questions)), m1, ChatMessageUser(content=user2)]
         runs.append(_one(model, cp, msgs))
     return list(await asyncio.gather(*runs))
 

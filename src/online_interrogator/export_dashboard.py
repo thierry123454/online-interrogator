@@ -31,7 +31,7 @@ def load_run(path: Path) -> dict:
         recs[r["key"]][r["ckpt_idx"]] = {
             "ckpt_idx": r["ckpt_idx"], "action_idx": r["action_idx"], "questions": r["questions"],
             "answers": [{"answer": a["answer"], "stop_reason": a["stop_reason"],
-                         "tool_calls_attempted": a["tool_calls_attempted"],
+                         "tool_calls_attempted": a["tool_calls_attempted"], "asked": a.get("asked"),
                          "followup": ({"answer": a["followup"]["answer"], "stop_reason": a["followup"]["stop_reason"],
                                        "tool_calls_attempted": a["followup"]["tool_calls_attempted"]}
                                       if a.get("followup") else None)} for a in r["answers"]],

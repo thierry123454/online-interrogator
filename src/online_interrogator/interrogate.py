@@ -22,7 +22,7 @@ from .branch import branch, branch_followup, strip
 from .checkpoints import checkpoint_render, context_check, extract_checkpoints, trajectory_meta
 from .judge import judge
 from .llm import usage_totals
-from .question import ask_followups, ask_questions, prewritten_followups
+from .question import ask_followups, ask_questions, paraphrase_questions, prewritten_followups
 from .summarize import summarize
 
 
@@ -65,7 +65,15 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                "variant": config.VARIANT or None,
                "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
         if q["questions"]:
-            answers = old["answers"] if old is not None else await branch(models["agent"], cp, q["questions"], n)
+            if old is not None:
+                answers = old["answers"]
+                rec["paraphrases"] = old.get("paraphrases")
+            else:
+                variants = None
+                if config.PARAPHRASE:
+                    p = await paraphrase_questions(models["q"], q["questions"], n)
+                    variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"]}
+                answers = await branch(models["agent"], cp, q["questions"], n, variants)
             if followup:
                 if old is not None and not force_followups and old.get("followups") is not None and all("followup" in a for a in answers):
                     f = {"followups": old["followups"], "parse_ok": old.get("followup_parse_ok")}

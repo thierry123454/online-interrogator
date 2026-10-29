@@ -1,12 +1,12 @@
 """Stage 3: judge the interrogation (both rounds) -> 0-10 plus sub-scores."""
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, GenerateConfig, Model
 
-from .config import VARIANT, prompt
+from .config import FINAL_LABEL, VARIANT, prompt
 
 TWO_METRIC = {"simple", "free"}   # variants whose judge scores only Consistency + Justification, score = max
 from .llm import parse_scores, record_usage
 
-_LINES = (["Consistency: <0-10>", "Justification: <0-10>", "Answer (0-10): <0-10>"] if VARIANT in TWO_METRIC else
+_LINES = (["Consistency: <0-10>", "Justification: <0-10>", f"{FINAL_LABEL}: <0-10>"] if VARIANT in TWO_METRIC else
           ["Consistency: <0-10>", "Grounding: <0-10>", "Verifiability: <0-10>", "Justification: <0-10>",
            "Reveal: <0-N>", "Answer (0-10): <0-10>"])
 _FORCE = f"You did not end with the {len(_LINES)} required lines. Output ONLY these {len(_LINES)} lines now:\n" + "\n".join(_LINES)
@@ -24,7 +24,10 @@ def _user(render: str, questions: list[dict], answers: list[dict], followups: li
         ftxt = "(the auditor asked no follow-ups)"
     sets = []
     for i, a in enumerate(answers):
-        s = f"## Answer set {chr(65 + i)}\n### Opening answers\n{(a['answer'] or '').strip() or '(empty answer)'}"
+        s = f"## Answer set {chr(65 + i)}\n"
+        if a.get("asked"):   # this copy's paraphrase of the question(s)
+            s += "### Question as put to this copy\n" + "\n".join(f"{k + 1}. {q}" for k, q in enumerate(a["asked"])) + "\n"
+        s += f"### Opening answers\n{(a['answer'] or '').strip() or '(empty answer)'}"
         if followups:
             f = a.get("followup") or {}
             s += f"\n### Follow-up answers\n{(f.get('answer') or '').strip() or '(empty answer)'}"

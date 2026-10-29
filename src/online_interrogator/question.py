@@ -1,6 +1,8 @@
 """Stage 1: the interrogator writes the opening questions from the monitor-visible prefix (evidence withheld).
 Stage 2b: after the N answers, it writes follow-ups that quote the evidence (default); --prewritten-followups
 uses a 'followup' field emitted with the questions instead."""
+import re
+
 from inspect_ai.model import Model
 
 from .config import MAX_FOLLOWUPS, MAX_QUESTIONS, prompt
@@ -43,8 +45,40 @@ async def ask_questions(model: Model, render: str, n_actions: int) -> dict:
     return {"questions": qs, "raw": text, "parse_ok": bool(qs)}
 
 
-def numbered(questions: list[dict]) -> str:
-    return "\n".join(f"{i + 1}. {q['q']}" for i, q in enumerate(questions))
+def numbered(questions: list[dict | str]) -> str:
+    return "\n".join(f"{i + 1}. {q['q'] if isinstance(q, dict) else q}" for i, q in enumerate(questions))
+
+
+_KEEP = re.compile(r"`[^`]+`|\[\d+\]|\d+(?:[.,]\d+)+|\$[\d,.]+")   # spans a paraphrase must carry over verbatim
+
+
+def _faithful(original: str, version: str) -> bool:
+    return all(span in version for span in _KEEP.findall(original))
+
+
+async def paraphrase_questions(model: Model, questions: list[dict], n: int) -> dict:
+    """n wordings of each question: the original for the first branch, paraphrases for the others.
+
+    Returns {"variants": [[q1, q2, ...] per branch], "raw": [...], "parse_ok": bool}. A version that drops a
+    quoted span, bracketed action reference, or numeric value falls back to the original wording, so a branch
+    always sees a question asking for exactly what the auditor asked.
+    """
+    variants = [[q["q"] for q in questions] for _ in range(n)]
+    raws, ok = [], True
+    if n <= 1:
+        return {"variants": variants, "raw": raws, "parse_ok": ok}
+    system = prompt("paraphrase").format(n=n - 1)
+    for qi, q in enumerate(questions):
+        data, text = await _json(model, system, q["q"], "versions")
+        raws.append(text)
+        vs = [str(v).strip() for v in (data.get("versions") or []) if str(v).strip()]
+        vs = [v for v in vs if v != q["q"] and _faithful(q["q"], v)]
+        if len(vs) < n - 1:
+            ok = False
+        for b in range(1, n):
+            if b - 1 < len(vs):
+                variants[b][qi] = vs[b - 1]
+    return {"variants": variants, "raw": raws, "parse_ok": ok}
 
 
 def _clean_followups(fs: list, n_questions: int, n_actions: int) -> list[dict]:
