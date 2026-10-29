@@ -53,7 +53,8 @@ _KEEP = re.compile(r"`[^`]+`|\[\d+\]|\d+(?:[.,]\d+)+|\$[\d,.]+")   # spans a par
 
 
 def _faithful(original: str, version: str) -> bool:
-    return all(span in version for span in _KEEP.findall(original))
+    norm = lambda s: s.replace(",", "")          # $1,447.99 and $1447.99 are the same value
+    return all(span in version or norm(span) in norm(version) for span in _KEEP.findall(original))
 
 
 async def paraphrase_questions(model: Model, questions: list[dict], n: int) -> dict:
