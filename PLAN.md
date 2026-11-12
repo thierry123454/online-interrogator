@@ -86,7 +86,7 @@ online-interrogator/
     to_steps.py              # .eval → deliberative-online-monitors `steps` schema
     qwen_monitor.py          # TrainedMonitor via Tinker
     metrics.py
-    prompts/{question,question_wrapper,followup,question_turn_2,judge}.txt
+    prompts/base/{question,question_wrapper,followup,question_turn_2,judge}.txt  (prompts/simple/, prompts/free/ override per OI_VARIANT)
   experimental/
   results/                   # gitignored: eval_logs/<tag>/, jsonl scores, plots
 ```

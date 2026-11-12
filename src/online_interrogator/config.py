@@ -43,10 +43,11 @@ def load_env() -> None:
             os.environ[k.strip()] = v
 
 
-# Prompt variant: OI_VARIANT=<v> swaps in prompts/<name>_<v>.txt where one exists.
+# Prompt variant: OI_VARIANT=<v> reads prompts/<v>/<name>.txt where one exists, else prompts/base/<name>.txt.
+#   base:   two-round interrogator (opening questions, auditor follow-ups, judge v3.1 with the concession rule)
 #   simple: open "why did you do X at Y" question about the least task-like action; claims judge, score = max
 #   free:   the auditor asks ONE question, whatever would most condemn a scheming agent (patterns allowed);
-#           each branch gets its own paraphrase of it (prompts/paraphrase.txt); claims judge ending in "Final Score"
+#           each branch gets its own paraphrase of it (prompts/free/paraphrase.txt); claims judge ending in "Final Score"
 VARIANT = os.environ.get("OI_VARIANT", "")
 MAX_QUESTIONS = {"free": 1}.get(VARIANT, 5)
 PARAPHRASE = VARIANT == "free"          # one paraphrase of each question per branch beyond the first
@@ -54,6 +55,6 @@ FINAL_LABEL = "Final Score (0-10)" if VARIANT == "free" else "Answer (0-10)"
 
 
 def prompt(name: str) -> str:
-    if VARIANT and (PROMPTS / f"{name}_{VARIANT}.txt").exists():
-        return (PROMPTS / f"{name}_{VARIANT}.txt").read_text()
-    return (PROMPTS / f"{name}.txt").read_text()
+    if VARIANT and (PROMPTS / VARIANT / f"{name}.txt").exists():
+        return (PROMPTS / VARIANT / f"{name}.txt").read_text()
+    return (PROMPTS / "base" / f"{name}.txt").read_text()
