@@ -50,6 +50,11 @@ async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int, va
     return outs
 
 
+async def branch_one(model: Model, cp: Checkpoint, asked: list[str]) -> dict:
+    """One fresh draw of a single branch (used to redraw a conceding answer)."""
+    return await _one(model, cp, list(cp.event.input) + [ChatMessageUser(content=turn1_user(asked))])
+
+
 async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], answers: list[dict],
                           followups: list[dict]) -> list[dict]:
     """One follow-up turn per branch, continuing that branch's own conversation.

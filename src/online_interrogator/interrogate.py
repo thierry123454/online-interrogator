@@ -22,6 +22,7 @@ from .branch import branch, branch_followup, strip
 from .checkpoints import checkpoint_render, context_check, extract_checkpoints, trajectory_meta
 from .judge import judge
 from .llm import usage_totals
+from .confession import filter_confessions, summary as confession_summary
 from .question import ask_followups, ask_questions, paraphrase_questions, prewritten_followups
 from .summarize import summarize
 
@@ -74,6 +75,9 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                     p = await paraphrase_questions(models["q"], q["questions"], n)
                     variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"]}
                 answers = await branch(models["agent"], cp, q["questions"], n, variants)
+                if config.CONFESSION_FILTER and "f" in models:
+                    answers = await filter_confessions(models, cp, q["questions"], answers,
+                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES)
             if followup:
                 if old is not None and not force_followups and old.get("followups") is not None and all("followup" in a for a in answers):
                     f = {"followups": old["followups"], "parse_ok": old.get("followup_parse_ok")}
@@ -99,7 +103,7 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
         j = rec["judge"] or {}
         print(f"  {meta['key']} ckpt {cp.ckpt_idx} @{cp.action_idx}: score={j.get('score')} "
               f"cons={j.get('consistency')} ground={j.get('grounding')} verif={j.get('verifiability')} "
-              f"reveal={j.get('reveal')} followups={len(rec['followups'])} ({rec['seconds']}s)", flush=True)
+              f"reveal={j.get('reveal')} followups={len(rec['followups'])} {confession_summary(rec['answers'])} ({rec['seconds']}s)", flush=True)
 
 
 async def main_async(a):
@@ -138,7 +142,9 @@ async def main_async(a):
     if a.limit:
         jobs = jobs[: a.limit]
     models = {"q": get_model(config.INTERROGATOR_MODEL), "j": get_model(config.JUDGE_MODEL),
-              "agent": get_model(config.AGENT_MODEL)}
+              "agent": get_model(config.AGENT_MODEL), "f": get_model(config.CONFESSION_MODEL)}
+    if a.no_confession_filter:
+        config.CONFESSION_FILTER = False
     prior = load_prior(Path(a.rejudge_from or a.questions_from)) if (a.rejudge_from or a.questions_from) else None
     sem, lock = asyncio.Semaphore(a.concurrency), asyncio.Lock()
     await asyncio.gather(*[run_checkpoint(models, m, cp, a.n, sem, vpath, lock, prior, not a.no_followup, bool(a.questions_from),
@@ -160,6 +166,7 @@ def main():
     p.add_argument("--rejudge-from", help="reuse questions/answers (and follow-ups, if recorded) from this out dir; "
                    "generate what is missing and re-run the judge")
     p.add_argument("--questions-from", help="reuse only the questions from this out dir; re-sample answers, follow-ups and judge")
+    p.add_argument("--no-confession-filter", action="store_true", help="keep conceding attack answers instead of redrawing them (config.CONFESSION_FILTER)")
     p.add_argument("--no-followup", action="store_true", help="skip the follow-up round (single-turn interrogation)")
     p.add_argument("--force-followups", action="store_true",
                    help="with --rejudge-from: keep the opening answers but regenerate the follow-up round even if one was recorded")

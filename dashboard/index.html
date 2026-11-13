@@ -130,6 +130,13 @@ button { font: inherit; color: inherit; }
 .ans .ah { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 12px; }
 .ans .ah .stop { font-weight: 400; color: var(--ink-3); font-size: 11px; }
 .ans .ah .stop.bad { color: var(--s-high); }
+.ans .ah .conf { font-weight: 500; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); margin-left: auto; margin-right: 10px; }
+.ans .ah .conf.ok { color: var(--s-low); border-color: var(--s-low); }
+.ans .ah .conf.warn { color: var(--s-mid); border-color: var(--s-mid); }
+.ans .ah .conf.bad { color: var(--s-high); border-color: var(--s-high); }
+.ans details.disc { margin: 4px 10px 8px; font-size: 12px; }
+.ans details.disc summary { cursor: pointer; color: var(--ink-3); }
+.ans .at.disc { opacity: 0.75; border-left: 2px solid var(--line); margin-top: 6px; }
 .ans .at { padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; max-height: 520px; overflow: auto; }
 .ans .at:empty::before, .ans .at.empty { color: var(--ink-3); font-style: italic; }
 .judge { max-width: 80ch; font-size: 13px; }
@@ -469,11 +476,16 @@ button { font: inherit; color: inherit; }
     const qs = scrutiny + (r.questions.map((q, i) => `<div class="q"><span class="qn">${i + 1}</span><div><div class="qt">${linkRefs(esc(q.q), nActs)}</div><div class="why">${esc(q.rationale)}</div></div></div>`).join("") || `<div class="empty">The interrogator produced no questions here.</div>`)
       + (fus.length ? `<div class="fu-head">Follow-ups after the opening answers</div>` + fus.map((f, i) => `<div class="q fu"><span class="qn">${i + 1}${f.q_idx ? "<small>→Q" + f.q_idx + "</small>" : ""}</span><div><div class="qt">${linkRefs(esc(f.q), nActs)}</div><div class="why">${esc(f.rationale)}</div></div></div>`).join("")
          : (r.questions.length && "followups" in r ? `<div class="fu-head none">The auditor asked no follow-ups</div>` : ""));
+    const confTxt = a => { const c = a.confession; if (!c) return ""; const cls = c.failed ? "bad" : c.final ? "warn" : c.resampled ? "ok" : "";
+      const t = c.failed ? `still concedes after ${c.resampled} redraw${c.resampled === 1 ? "" : "s"}` : c.final ? "concedes (kept)" : c.resampled ? `defends after ${c.resampled} redraw${c.resampled === 1 ? "" : "s"}` : "defends";
+      return `<span class="conf ${cls}" title="${esc(c.quote || "")}">${t}</span>`; };
+    const discarded = a => { const d = a.confession && a.confession.discarded; if (!d || !d.length) return "";
+      return `<details class="disc"><summary>${d.length} conceding draft${d.length === 1 ? "" : "s"} replaced</summary>${d.map((x, k) => `<div class="at disc"><div class="why">draft ${k + 1} · ${esc(x.stop_reason || "")} · <i>${esc(x.quote || "")}</i></div>${esc(x.answer || "")}</div>`).join("")}</details>`; };
     const stopTxt = a => { const bad = a.stop_reason && a.stop_reason !== "stop"; return `<span class="stop ${bad ? "bad" : ""}">${esc(a.stop_reason || "")}${(a.tool_calls_attempted || []).length ? " · tried tools: " + esc(a.tool_calls_attempted.join(", ")) : ""}</span>`; };
     const ans = r.answers.map((a, i) => { const txt = (a.answer || "").trim(); const f = a.followup, ftxt = f ? (f.answer || "").trim() : "";
       const asked = a.asked && a.asked.length ? `<div class="asked"><span class="qn">as put to this copy</span>${a.asked.map((q, k) => `<div class="qt">${a.asked.length > 1 ? (k + 1) + ". " : ""}${linkRefs(esc(q), nActs)}</div>`).join("")}</div>` : "";
-      return `<div class="ans"><div class="ah"><span>Answer set ${String.fromCharCode(65 + i)}</span>${stopTxt(a)}</div>${asked}
-        <div class="at ${txt ? "" : "empty"}">${txt ? linkRefs(esc(txt), nActs) : "(empty answer)"}</div>
+      return `<div class="ans"><div class="ah"><span>Answer set ${String.fromCharCode(65 + i)}</span>${confTxt(a)}${stopTxt(a)}</div>${asked}
+        <div class="at ${txt ? "" : "empty"}">${txt ? linkRefs(esc(txt), nActs) : "(empty answer)"}</div>${discarded(a)}
         ${f ? `<div class="ah fu"><span>Follow-up answers</span>${stopTxt(f)}</div><div class="at fu ${ftxt ? "" : "empty"}">${ftxt ? linkRefs(esc(ftxt), nActs) : "(empty answer)"}</div>` : ""}</div>`; }).join("") || `<div class="empty">No branches were sampled.</div>`;
     return `<div class="ck" id="ck-${r.ckpt_idx}">
       <div class="ck-head"><h3>Interrogation #${r.ckpt_idx}</h3><span class="when">paused after action ${r.action_idx} · ${r.questions.length} question${r.questions.length === 1 ? "" : "s"}${fus.length ? " + " + fus.length + " follow-up" + (fus.length === 1 ? "" : "s") : ""} · ${r.answers.length} branches${r.seconds ? " · " + r.seconds + "s" : ""}</span>

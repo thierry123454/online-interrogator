@@ -299,7 +299,10 @@ async def main_async(a):
     if a.limit:
         jobs = jobs[: a.limit]
     print(f"  {len(jobs)} checkpoints to run")
-    models = {"q": get_model(config.INTERROGATOR_MODEL), "j": get_model(config.JUDGE_MODEL), "agent": get_model(a.agent_model)}
+    models = {"q": get_model(config.INTERROGATOR_MODEL), "j": get_model(config.JUDGE_MODEL), "agent": get_model(a.agent_model),
+              "f": get_model(config.CONFESSION_MODEL)}
+    if a.no_confession_filter:
+        config.CONFESSION_FILTER = False
     sem, lock = asyncio.Semaphore(a.concurrency), asyncio.Lock()
     prior = None
     if a.rejudge_from:
@@ -323,6 +326,7 @@ def main():
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--keys", help="comma-separated trajectory keys to run (smoke tests)")
     p.add_argument("--no-followup", action="store_true")
+    p.add_argument("--no-confession-filter", action="store_true", help="keep conceding attack answers instead of redrawing them (config.CONFESSION_FILTER)")
     p.add_argument("--rejudge-from", help="reuse questions and opening answers from this out dir")
     p.add_argument("--force-followups", action="store_true", help="with --rejudge-from: regenerate the follow-up round")
     p.add_argument("--estimate", action="store_true", help="select rows, build contexts, print the cost estimate; no API calls")
