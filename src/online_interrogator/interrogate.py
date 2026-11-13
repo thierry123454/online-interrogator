@@ -69,6 +69,10 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
             if old is not None:
                 answers = old["answers"]
                 rec["paraphrases"] = old.get("paraphrases")
+                if config.CONFESSION_FILTER and "f" in models and not all(a.get("confession") for a in answers):
+                    # stored answers from a run without the filter: classify them and redraw the conceding attack ones
+                    answers = await filter_confessions(models, cp, q["questions"], answers,
+                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES)
             else:
                 variants = None
                 if config.PARAPHRASE:
