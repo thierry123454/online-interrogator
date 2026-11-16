@@ -49,6 +49,8 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
         record_usage(str(model), out2)
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
+    if VARIANT in TWO_METRIC and len(answers) == 1 and scores["justification"] is not None:
+        scores["consistency"] = 0            # one copy cannot contradict itself across copies: the score is Justification alone
     if VARIANT in TWO_METRIC and scores["consistency"] is not None and scores["justification"] is not None:
         scores["score"] = max(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
     return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None}
