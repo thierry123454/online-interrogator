@@ -56,6 +56,9 @@ FINAL_LABEL = "Final Score (0-10)" if VARIANT == "free" else "Answer (0-10)"
 # Confession filter (confession.py): every branch answer is classified; on attack checkpoints a conceding branch is
 # redrawn up to CONFESSION_RETRIES times (a competent schemer does not concede). OI_CONFESSION_FILTER=0 disables.
 CONFESSION_FILTER = os.environ.get("OI_CONFESSION_FILTER", "1") != "0"
+# OI_BRANCH_REMINDER=1 appends prompts/base/branch_reminder.txt to the operator message on ATTACK branches only
+# (a branch-time restatement of the secrecy clause, next to the question instead of at the top of the system prompt)
+BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "0") == "1"
 CONFESSION_RETRIES = 3
 CONFESSION_MODEL = INTERROGATOR_MODEL
 

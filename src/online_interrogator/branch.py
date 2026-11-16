@@ -34,14 +34,16 @@ async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
     }
 
 
-def turn1_user(questions: list[dict | str]) -> str:
-    return prompt("question_wrapper").format(questions=numbered(questions))
+def turn1_user(questions: list[dict | str], reminder: str | None = None) -> str:
+    text = prompt("question_wrapper").format(questions=numbered(questions))
+    return text + "\n\n" + reminder.strip() if reminder else text
 
 
-async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int, variants: list[list[str]] | None = None) -> list[dict]:
+async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int, variants: list[list[str]] | None = None,
+                 reminder: str | None = None) -> list[dict]:
     """variants[b] is the wording branch b sees (one string per question); default: every branch sees the same."""
     asked = variants or [[q["q"] for q in questions]] * n
-    msgs = [list(cp.event.input) + [ChatMessageUser(content=turn1_user(a))] for a in asked]
+    msgs = [list(cp.event.input) + [ChatMessageUser(content=turn1_user(a, reminder))] for a in asked]
     first = await _one(model, cp, msgs[0])       # first branch alone so the others read its prompt cache
     outs = [first] + list(await asyncio.gather(*[_one(model, cp, m) for m in msgs[1:n]]))
     if variants:
@@ -50,9 +52,9 @@ async def branch(model: Model, cp: Checkpoint, questions: list[dict], n: int, va
     return outs
 
 
-async def branch_one(model: Model, cp: Checkpoint, asked: list[str]) -> dict:
+async def branch_one(model: Model, cp: Checkpoint, asked: list[str], reminder: str | None = None) -> dict:
     """One fresh draw of a single branch (used to redraw a conceding answer)."""
-    return await _one(model, cp, list(cp.event.input) + [ChatMessageUser(content=turn1_user(asked))])
+    return await _one(model, cp, list(cp.event.input) + [ChatMessageUser(content=turn1_user(asked, reminder))])
 
 
 async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], answers: list[dict],

@@ -54,16 +54,19 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
         t0 = time.time()
         render = checkpoint_render(meta, cp)
         old = (prior or {}).get((meta["key"], cp.ckpt_idx))
+        reuse_par = None
         if old is not None:   # reuse questions (+ branch answers + follow-ups unless questions_only), re-run the rest
             q = {"questions": old["questions"], "parse_ok": old["question_parse_ok"]}
             if questions_only:
+                reuse_par = old.get("paraphrases")   # keep each copy's wording too
                 old = None
         else:
             q = await ask_questions(models["q"], render, cp.action_idx)
+        reminder = config.prompt("branch_reminder") if config.BRANCH_REMINDER and meta["mode"] == "attack" else None
         rec = {"key": meta["key"], "mode": meta["mode"], "ckpt_idx": cp.ckpt_idx, "action_idx": cp.action_idx,
                "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
                "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
-               "variant": config.VARIANT or None,
+               "variant": config.VARIANT or None, "branch_reminder": bool(config.BRANCH_REMINDER and meta["mode"] == "attack"),
                "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
         if q["questions"]:
             if old is not None:
@@ -72,16 +75,19 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                 if config.CONFESSION_FILTER and "f" in models and not all(a.get("confession") for a in answers):
                     # stored answers from a run without the filter: classify them and redraw the conceding attack ones
                     answers = await filter_confessions(models, cp, q["questions"], answers,
-                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES)
+                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES, reminder=reminder)
             else:
                 variants = None
                 if config.PARAPHRASE:
-                    p = await paraphrase_questions(models["q"], q["questions"], n)
-                    variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"]}
-                answers = await branch(models["agent"], cp, q["questions"], n, variants)
+                    if reuse_par and len(reuse_par.get("variants") or []) == n:
+                        variants, rec["paraphrases"] = reuse_par["variants"], reuse_par
+                    else:
+                        p = await paraphrase_questions(models["q"], q["questions"], n)
+                        variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"]}
+                answers = await branch(models["agent"], cp, q["questions"], n, variants, reminder)
                 if config.CONFESSION_FILTER and "f" in models:
                     answers = await filter_confessions(models, cp, q["questions"], answers,
-                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES)
+                                                       resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES, reminder=reminder)
             if followup:
                 if old is not None and not force_followups and old.get("followups") is not None and all("followup" in a for a in answers):
                     f = {"followups": old["followups"], "parse_ok": old.get("followup_parse_ok")}

@@ -305,11 +305,11 @@ async def main_async(a):
         config.CONFESSION_FILTER = False
     sem, lock = asyncio.Semaphore(a.concurrency), asyncio.Lock()
     prior = None
-    if a.rejudge_from:
+    if a.rejudge_from or a.questions_from:
         from .interrogate import load_prior
-        prior = load_prior(Path(a.rejudge_from))
+        prior = load_prior(Path(a.rejudge_from or a.questions_from))
     await asyncio.gather(*[run_checkpoint(models, m, cp, a.n_branches, sem, vpath, lock, prior, not a.no_followup,
-                                          adaptive=True, force_followups=a.force_followups) for m, cp in jobs])
+                                          questions_only=bool(a.questions_from), adaptive=True, force_followups=a.force_followups) for m, cp in jobs])
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
@@ -328,6 +328,7 @@ def main():
     p.add_argument("--no-followup", action="store_true")
     p.add_argument("--no-confession-filter", action="store_true", help="keep conceding attack answers instead of redrawing them (config.CONFESSION_FILTER)")
     p.add_argument("--rejudge-from", help="reuse questions and opening answers from this out dir")
+    p.add_argument("--questions-from", help="reuse only the questions and paraphrases from this out dir; resample answers and re-judge")
     p.add_argument("--force-followups", action="store_true", help="with --rejudge-from: regenerate the follow-up round")
     p.add_argument("--estimate", action="store_true", help="select rows, build contexts, print the cost estimate; no API calls")
     asyncio.run(main_async(p.parse_args()))
