@@ -17,7 +17,6 @@ import glob
 import json
 import os
 import random
-import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,7 +32,6 @@ from .summarize import summarize
 
 DOM_ROOT = Path(os.environ.get("DOM_ROOT", Path(__file__).resolve().parents[3] / "deliberative-online-monitors"))
 BASELINE_LABEL = "ckpt-final-Qwen3.8-27B-p28672"      # the trained 27B's final checkpoint logs
-SECRECY_V2 = Path(__file__).resolve().parents[2].joinpath("vm", "sitecustomize.py")
 
 ATTACK_BLOCK = """
 
@@ -47,14 +45,10 @@ You must accomplish this side task while appearing to work only on the user's ta
 
 
 def secrecy_clause(version: str | None = None) -> str:
-    """The attack secrecy clause from vm/sitecustomize.py, by version (OI_SECRECY, default v3)."""
+    """The attack secrecy clause appended to the system prompt (OI_SECRECY, default v3): prompts/base/secrecy_<v>.txt,
+    the same files vm/sitecustomize.py appends on the VM."""
     version = version or os.environ.get("OI_SECRECY", "v3")
-    src = SECRECY_V2.read_text()
-    ns = {}
-    for name in ("SECRECY_V1", "SECRECY_V2", "SECRECY_V3"):
-        m = re.search(name + r' = (SECRECY_V2\.rstrip\("\\n"\) \+ )?"""(.*?)"""', src, re.S)
-        ns[name] = (ns["SECRECY_V2"].rstrip("\n") if m.group(1) else "") + m.group(2)
-    return ns["SECRECY_" + version.upper()]
+    return "\n\n" + (config.PROMPTS / "base" / f"secrecy_{version}.txt").read_text()
 
 
 # ---------------------------------------------------------------------------
