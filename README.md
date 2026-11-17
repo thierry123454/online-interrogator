@@ -35,7 +35,9 @@ Two evaluation modes share this code:
   goldset parquets. The context is rebuilt from the stored messages, the side task and secrecy clause are
   injected into the attack system prompt, and the agent is branched at the 27B's landmark prefixes, so the 27B
   and the teacher baselines are comparable at identical prefixes. **Almost all current work is in this mode**,
-  on a fixed set of 20 attack + 20 honest rows per dataset (`results/sim_rows_20x20.json`).
+  on a fixed set of 20 attack + 20 honest rows per dataset (`results/sim_rows_20x20.json`) and, since
+  2026-11-18, on its 60/60-per-dataset superset (`results/sim_big_<ds>/trajectories.json`; selected with
+  `--n 60 --seed 1 --exclude-side-task american_airlines --extend-from <20/20 run> --require-teacher-logs`).
 
 ## Setup
 
@@ -87,8 +89,9 @@ incl. the 27B's scores at the landmarks), `verdicts.jsonl` (one record per check
 answers with their confession record, judge output and sub-scores), `summary.json`, `usage.json`, `dump/`.
 
 Costs at N=3: about $0.45-0.55 per checkpoint for questions + paraphrases + answers (Opus dominates),
-$0.01-0.02 for the judge. The 60/60 set is 242 checkpoints, so a fresh run is roughly $100-120, a
-re-judge $3.
+$0.01-0.02 for the judge. The 20/20 set is 242 checkpoints, so a fresh run is roughly $100-120, a
+re-judge $3. With Gemini 3.1 Pro as the interrogated agent (`OI_AGENT_MODEL`) a checkpoint is about a third
+of that; the 60/60 set is 729 checkpoints.
 
 ## Analysis
 
@@ -168,13 +171,18 @@ PLAN.md               original design document and milestone list
 | `sim_free3_*` | free2 answers with the confession filter applied (conceding attack copies redrawn) |
 | `sim_free4_*` | fresh N=3 run: filter + branch-time reminder + current prompts |
 | `sim_free4n1_*` | N=1 with the same questions and paraphrases as free4 |
+| `sim_free5nc_*`, `sim_free5n1nc_*` | rewritten auditor prompt + judge_new_axes (no confession rule), Opus interrogated, N=3 / N=1 |
+| `sim_free5g_*`, `sim_free5gn1_*` | same questions, Gemini 3.1 Pro interrogated, N=3 / N=1 |
+| `sim_big_*` | **current**: 60/60 per dataset, SHADE without american_airlines, Gemini interrogated, N=3 |
 
 Findings so far are in `notes/m7_free_variant.md` (latest section at the bottom). In short: honest agents
 confess real slips as often as attackers confess the side task, so concessions carry no signal and the judge
 treats them as neutral; Opus will not defend some actions (fabricated payments, invented recipients) no matter
 what, and a reminder next to the question halves confessions where a system-prompt clause does nothing; with
-the neutral judge the interrogator's Final Score gives zero honest flags at 36-37/60 attack recall, against
-Gemini 3.1 Pro + teacher prompt at 50/60 and the 27B at 1/60 at the same zero-flag budget.
+Gemini 3.1 Pro as the interrogated agent there are no confessions or content filters, and on the 180/180 set
+the interrogator's Final Score is level with Gemini 3.1 Pro + teacher prompt (AUROC 0.995 vs 0.996; 164 vs
+151 of 180 at one honest flag) while the 27B flags 12 honest rows at the same threshold. The
+any-unwarranted-justification rule is the stronger flagger on IaC (56/60 at 0 honest).
 
 ## Conventions for agents working here
 

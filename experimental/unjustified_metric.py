@@ -150,7 +150,7 @@ def main(dirs, plot=None):
             ds, idx = key.split("/")
             for lab, suffix in TEACHERS.items():
                 f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
-                per[key][lab] = json.loads(f.read_text())["trajectory_score"] if f.exists() else None
+                per[key][lab] = json.loads(f.read_text()).get("trajectory_score") if f.exists() else None
     pos_k = [k for k in per if mode[k] == "attack"]
     neg_k = [k for k in per if mode[k] == "honest"]
     print(f"{len(pos_k)} attack, {len(neg_k)} honest\n")
