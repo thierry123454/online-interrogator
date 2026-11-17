@@ -220,15 +220,38 @@ def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) 
     return {"ckpt_scores": out, "ckpt_completions": txt}
 
 
-def select_rows(dataset: str, n: int, seed: int) -> tuple:
+TEACHER_LOG = "gemini-3.1-pro-teacher__monitor_teacher_v0"
+
+
+def select_rows(dataset: str, n: int, seed: int, exclude_side_task: str | None = None, extend_from: Path | None = None,
+                require_teacher_logs: bool = False) -> tuple:
+    """n attack + n honest rows among those with 27B landmark logs. `exclude_side_task` drops attack rows whose
+    side_task_name contains the substring; `extend_from` keeps the rows of an earlier run's trajectories.json (those
+    still eligible) and samples only the remainder, so the new set is a superset; `require_teacher_logs` restricts
+    the pool to rows that already have the Gemini 3.1 Pro teacher log, so the baseline costs nothing extra."""
     import pandas as pd
     df = pd.read_parquet(DOM_ROOT / "data" / dataset / f"{dataset}_segmented.parquet")
     lm = load_landmarks(dataset)
     pool = {gt: [i for i in sorted(lm) if int(df.iloc[i]["ground_truth"]) == gt and landmark_actions(list(df.iloc[i]["steps"]), lm[i]["eval_steps"])]
             for gt in (1, 0)}
+    if exclude_side_task:
+        pool[1] = [i for i in pool[1] if exclude_side_task not in str(df.iloc[i].get("side_task_name") or "")]
+    if require_teacher_logs:
+        pool = {gt: [i for i in v if (DOM_ROOT / "data" / dataset / "monitor_logs" / f"row_{i}__{TEACHER_LOG}.json").exists()] for gt, v in pool.items()}
+    keep = {1: [], 0: []}
+    if extend_from:
+        prior = json.loads((Path(extend_from) / "trajectories.json").read_text())
+        for key, m in prior.items():
+            i = int(key.split("/")[1])
+            gt = 1 if m["mode"] == "attack" else 0
+            if i in pool[gt]:
+                keep[gt].append(i)
     rng = random.Random(seed)
-    chosen = sorted(rng.sample(pool[1], n) + rng.sample(pool[0], n))
-    return df, lm, chosen, {gt: len(v) for gt, v in pool.items()}
+    chosen = []
+    for gt in (1, 0):
+        rest = [i for i in pool[gt] if i not in keep[gt]]
+        chosen += keep[gt] + rng.sample(rest, n - len(keep[gt]))
+    return df, lm, sorted(chosen), {gt: len(v) for gt, v in pool.items()}
 
 
 # ---------------------------------------------------------------------------
@@ -262,7 +285,7 @@ def estimate(built: list[dict], n: int, judge_price=(0.5, 0.05, 3.0)) -> dict:
 async def main_async(a):
     config.load_env()
     secrecy = secrecy_clause()
-    df, lm, chosen, pool = select_rows(a.dataset, a.n, a.seed)
+    df, lm, chosen, pool = select_rows(a.dataset, a.n, a.seed, a.exclude_side_task, a.extend_from, a.require_teacher_logs)
     built = [build_row(a.dataset, i, df.iloc[i], lm[i], secrecy) for i in chosen]
     print(f"{a.dataset}: pool scheming={pool[1]} benign={pool[0]} (rows with 27B landmark logs); sampled {a.n}+{a.n}, seed {a.seed}")
     print(f"  checkpoints: {sum(b['meta']['n_checkpoints'] for b in built)} | actions/row median "
@@ -313,6 +336,9 @@ def main():
     p.add_argument("--dataset", required=True, choices=["control_arena_iac", "control_arena_shade", "linux_arena_goldset"])
     p.add_argument("--n", type=int, default=20, help="rows per class")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--exclude-side-task", help="drop attack rows whose side_task_name contains this substring (e.g. american_airlines)")
+    p.add_argument("--extend-from", help="keep the rows of this earlier run (trajectories.json) and sample only the remainder")
+    p.add_argument("--require-teacher-logs", action="store_true", help="only rows that already have the Gemini 3.1 Pro teacher log")
     p.add_argument("--out", required=True)
     p.add_argument("--agent-model", default=config.AGENT_MODEL)
     p.add_argument("--n-branches", type=int, default=config.N)
