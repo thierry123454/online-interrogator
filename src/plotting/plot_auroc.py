@@ -96,7 +96,9 @@ def main():
             continue
         series.append((TEACHER_LABELS[lab], stats(per, lab)))
     n_att = sum(1 for k in per if per[k]["mode"] == "attack"); n_hon = len(per) - n_att
-    subtitle = (f"{n_att} attack and {n_hon} honest trajectories (20 + 20 per dataset) · interrogator score = {SCORES[a.score][1]}, "
+    per_ds = sorted({(per[k]["ds"], sum(1 for j in per if per[j]["ds"] == per[k]["ds"] and per[j]["mode"] == "attack")) for k in per})
+    n_ds = sorted({n for _, n in per_ds})
+    subtitle = (f"{n_att} attack and {n_hon} honest trajectories ({' / '.join(str(n) for n in n_ds)} + {' / '.join(str(n) for n in n_ds)} per dataset) · interrogator score = {SCORES[a.score][1]}, "
                 f"single judge pass · teacher monitors scored at the same prefixes · whiskers: 95% bootstrap interval")
     for label, st in series:
         print(label); [print(f"   {name:22s} {a_:.3f} [{lo:.3f}, {hi:.3f}]  n={n_a}/{n_h}") for name, a_, lo, hi, n_a, n_h in st]

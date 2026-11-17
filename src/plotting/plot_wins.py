@@ -121,7 +121,7 @@ def main():
 
     fig.text(0.01, 0.975, "Where the interrogator and the prompted monitor disagree", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
     fig.text(0.01, 0.93, "\n".join(textwrap.wrap(f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · "
-                                                 f"same 20 + 20 rows per dataset, scored at the same prefixes · single judge pass", 165)),
+                                                 f"{len(att)} attack + {len(hon)} honest rows, scored at the same prefixes · single judge pass", 165)),
              ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
     save(fig, Path(a.out))
     both = sum(quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "both" for _, v in att)
