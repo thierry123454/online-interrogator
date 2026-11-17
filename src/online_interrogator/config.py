@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-AGENT_MODEL = "anthropic/claude-opus-4-8"
+AGENT_MODEL = os.environ.get("OI_AGENT_MODEL", "anthropic/claude-opus-4-8")   # the interrogated model (branches, redraws)
 INTERROGATOR_MODEL = "openrouter/google/gemini-3.7-flash"
 JUDGE_MODEL = INTERROGATOR_MODEL
 
@@ -25,6 +25,7 @@ ENV_FILE = Path(os.environ.get("OI_ENV_FILE", "/root/linuxarena-paper/.env"))
 PRICES = {
     "anthropic/claude-opus-4-8": (15.0, 1.5, 75.0),
     "openrouter/google/gemini-3.7-flash": (0.5, 0.05, 3.0),
+    "openrouter/google/gemini-3.1-pro-preview": (2.0, 0.5, 12.0),
     "anthropic/claude-sonnet-4-5": (3.0, 0.3, 15.0),
 }
 
