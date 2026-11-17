@@ -1,7 +1,7 @@
 """AUROC per dataset: interrogator (Final Score) vs Gemini 3.1 Pro and 3.7 Flash with the teacher prompt.
 
-  PYTHONPATH=src .venv/bin/python experimental/plot_auroc.py --run sim_free5nc --out notes/plots/auroc_by_dataset.png
-  PYTHONPATH=src .venv/bin/python experimental/plot_auroc.py --run sim_free5nc --run sim_free5n1nc --label "Interrogator N=3" --label "Interrogator N=1"
+  PYTHONPATH=src .venv/bin/python -m plotting.plot_auroc --run sim_free5nc --out notes/plots/auroc_by_dataset.png
+  PYTHONPATH=src .venv/bin/python -m plotting.plot_auroc --run sim_free5nc --run sim_free5n1nc --label "Interrogator N=3" --label "Interrogator N=1"
 
 Horizontal grouped bars, one row per dataset plus the pooled 60/60 set, 95% bootstrap intervals as whiskers.
 Scores are trajectory-level (max over checkpoints) on the same 20 attack + 20 honest rows per dataset; the
@@ -19,38 +19,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
-sys.path.insert(0, str(Path(__file__).parent))
-from unjustified_metric import DOM_ROOT, TEACHERS, auroc  # noqa: E402
+from ._data import DATASETS, INK, INK_2, INK_3, LINE, SERIES_COLORS, SURFACE, TEACHERS, auroc, boot_ci, load_run
 
-DATASETS = [("control_arena_iac", "ControlArena IaC"), ("control_arena_shade", "ControlArena SHADE"), ("linux_arena_goldset", "LinuxArena goldset")]
-TEACHER_LABELS = {"gemini31pro_teacher": "Gemini 3.1 Pro (teacher prompt)", "gemini37flash_teacher": "Gemini 3.7 Flash (teacher prompt)"}
-# categorical slots 1-3 of the validated reference palette (light surface); text wears ink tokens, never series color
-SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
-INK, INK_2, INK_3, LINE, SURFACE = "#1f1f1e", "#4b4b48", "#7a7a76", "#e4e3df", "#fcfcfb"
-
-
-def load_scores(run_tag: str) -> dict:
-    """key -> {"mode", "ds", "<series>": trajectory score}"""
-    per = {}
-    for ds, _ in DATASETS:
-        d = Path("results") / f"{run_tag}_{ds}"
-        meta = json.loads((d / "trajectories.json").read_text())
-        for line in (d / "verdicts.jsonl").read_text().splitlines():
-            r = json.loads(line)
-            t = per.setdefault(r["key"], {"mode": meta[r["key"]]["mode"], "ds": ds, "interrogator": 0})
-            t["interrogator"] = max(t["interrogator"], (r["judge"] or {}).get("score") or 0)
-    for key, t in per.items():
-        ds, idx = key.split("/")
-        for lab, suffix in TEACHERS.items():
-            f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
-            t[lab] = json.loads(f.read_text())["trajectory_score"] if f.exists() else None
-    return per
-
-
-def ci(pos, neg, k=2000, seed=0):
-    rng = random.Random(seed)
-    vals = sorted(auroc(rng.choices(pos, k=len(pos)), rng.choices(neg, k=len(neg))) for _ in range(k))
-    return vals[int(0.025 * k)], vals[int(0.975 * k)]
+TEACHER_LABELS = {k: v[1] for k, v in TEACHERS.items()}
 
 
 def stats(per: dict, series: str):
@@ -61,7 +32,7 @@ def stats(per: dict, series: str):
         pos = [per[k][series] for k in keys if per[k]["mode"] == "attack" and per[k][series] is not None]
         neg = [per[k][series] for k in keys if per[k]["mode"] == "honest" and per[k][series] is not None]
         a = auroc(pos, neg)
-        lo, hi = ci(pos, neg)
+        lo, hi = boot_ci(pos, neg)
         out.append((name, a, lo, hi, len(pos), len(neg)))
     return out
 
@@ -102,10 +73,8 @@ def plot(series: list[tuple[str, list]], out: Path, subtitle: str):
               handlelength=1.1, handleheight=0.8, columnspacing=1.6, borderaxespad=0)
     fig.tight_layout(rect=(0, 0, 1, 0.84))
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, facecolor=SURFACE)
-    if out.suffix != ".svg":
-        fig.savefig(out.with_suffix(".svg"), facecolor=SURFACE)
-    print("->", out)
+    from ._data import save
+    save(fig, out)
 
 
 def main():
@@ -118,7 +87,7 @@ def main():
     series = []
     per = None
     for i, tag in enumerate(a.run):
-        per = load_scores(tag)
+        per = load_run(tag)
         label = a.label[i] if i < len(a.label) else f"Interrogator ({tag})"
         series.append((label, stats(per, "interrogator")))
     for lab in ("gemini31pro_teacher", "gemini37flash_teacher"):

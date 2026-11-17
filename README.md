@@ -153,6 +153,7 @@ src/online_interrogator/
 vm/sitecustomize.py   VM-side patches: prompt caching, secrecy clause on the Control Tower attack policy
 scripts/              VM launch and deploy scripts (live mode)
 experimental/         analysis scripts (not part of the pipeline)
+src/plotting/         figures (python -m plotting.plot_auroc, plotting.plot_wins); shared loaders in _data.py
 notes/                one markdown per milestone; notes/m7_free_variant.md is the running log of the current design
 results/              gitignored; run dirs named sim_<tag>_<dataset>
 PLAN.md               original design document and milestone list
