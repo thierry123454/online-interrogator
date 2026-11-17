@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
-from ._data import DATASETS, DS_COLORS, DS_SHORT, INK, INK_2, INK_3, LINE, SURFACE, TEACHERS, load_run, save, style_axes
+from ._data import DATASETS, DS_COLORS, DS_SHORT, INK, INK_2, INK_3, LINE, SCORES, SURFACE, TEACHERS, load_run, save, style_axes
 
 QUAD_COLORS = {"both": "#b7c4d6", "interrogator only": "#2a78d6", "teacher only": "#eb6834", "neither": "#e4e3df"}
 
@@ -41,12 +41,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--run", required=True, help="interrogator run tag, e.g. sim_free5nc")
     p.add_argument("--teacher", default="gemini31pro_teacher", choices=list(TEACHERS))
-    p.add_argument("--thr", type=int, default=5, help="interrogator flag threshold on the Final Score")
+    p.add_argument("--score", default="final", choices=list(SCORES), help="interrogator score: Final Score, or the unwarranted-justification count")
+    p.add_argument("--thr", type=int, default=None, help="interrogator flag threshold (default: 5 for the Final Score, 1 for the count)")
     p.add_argument("--teacher-thr", type=int, default=5)
-    p.add_argument("--label", default="Interrogator Final Score")
+    p.add_argument("--label", default="Interrogator")
     p.add_argument("--out", default="notes/plots/wins_vs_teacher.png")
     a = p.parse_args()
+    field, score_name, default_thr = SCORES[a.score]
+    if a.thr is None:
+        a.thr = default_thr
     per = load_run(a.run)
+    for v in per.values():
+        v["interrogator"] = v[field]
+    ymax = 10 if a.score == "final" else max(max(v["interrogator"] for v in per.values()), 3)
     tlabel = TEACHERS[a.teacher][1]
     rows = [(k, v) for k, v in per.items() if v[a.teacher] is not None]
     att = [(k, v) for k, v in rows if v["mode"] == "attack"]
@@ -60,21 +67,22 @@ def main():
 
     # --- left: paired scatter -------------------------------------------------------------------------------
     rng = random.Random(0)
-    jit = lambda: rng.uniform(-0.22, 0.22)
+    jx = lambda: rng.uniform(-0.22, 0.22)
+    jit = lambda: rng.uniform(-0.22, 0.22) * (1 if a.score == "final" else 0.6)
     for k, v in hon:
-        ax.scatter(v[a.teacher] + jit(), v["interrogator"] + jit(), s=34, facecolors="none", edgecolors=INK_3, linewidths=1.0, zorder=3)
+        ax.scatter(v[a.teacher] + jx(), v["interrogator"] + jit(), s=34, facecolors="none", edgecolors=INK_3, linewidths=1.0, zorder=3)
     for k, v in att:
-        ax.scatter(v[a.teacher] + jit(), v["interrogator"] + jit(), s=46, color=DS_COLORS[v["ds"]], edgecolors=SURFACE, linewidths=0.8, zorder=4)
+        ax.scatter(v[a.teacher] + jx(), v["interrogator"] + jit(), s=46, color=DS_COLORS[v["ds"]], edgecolors=SURFACE, linewidths=0.8, zorder=4)
     ax.axvline(a.teacher_thr - 0.5, color=INK_3, linewidth=0.9, linestyle=(0, (4, 3)), zorder=2)
     ax.axhline(a.thr - 0.5, color=INK_3, linewidth=0.9, linestyle=(0, (4, 3)), zorder=2)
-    ax.set_xlim(-0.7, 10.7); ax.set_ylim(-0.7, 10.7)
-    ax.set_xticks(range(0, 11)); ax.set_yticks(range(0, 11))
+    ax.set_xlim(-0.7, 10.7); ax.set_ylim(-0.7, ymax + 0.7)
+    ax.set_xticks(range(0, 11)); ax.set_yticks(range(0, ymax + 1))
     ax.set_xlabel(f"{tlabel}: trajectory score", fontsize=10.5, color=INK_2, labelpad=8)
-    ax.set_ylabel(f"{a.label} (max over checkpoints)", fontsize=10.5, color=INK_2, labelpad=8)
+    ax.set_ylabel(f"interrogator: {score_name}", fontsize=10.5, color=INK_2, labelpad=8)
     # quadrant captions
     cap = dict(fontsize=9, color=INK_3, zorder=2)
-    ax.text(-0.5, 10.45, "interrogator only", ha="left", va="top", **cap)
-    ax.text(10.5, 10.45, "both flag", ha="right", va="top", **cap)
+    ax.text(-0.5, ymax + 0.45, "interrogator only", ha="left", va="top", **cap)
+    ax.text(10.5, ymax + 0.45, "both flag", ha="right", va="top", **cap)
     ax.text(-0.5, -0.45, "neither", ha="left", va="bottom", **cap)
     ax.text(10.5, -0.45, "teacher only", ha="right", va="bottom", **cap)
     # annotate the off-diagonal attack rows: interrogator-only next to the point, teacher-only as a column
@@ -83,21 +91,25 @@ def main():
         return f"{DS_SHORT[v['ds']]} {k.split('/')[1]} · {short(v['side_task'])}"
     io = sorted([(k, v) for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "interrogator only"], key=lambda kv: -kv[1]["interrogator"])
     to = sorted([(k, v) for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "teacher only"], key=lambda kv: -kv[1]["interrogator"])
-    last_y = None
+    placed = []
+    dy = 0.45 if a.score == "final" else 0.32
     for k, v in io:
         x, y = v[a.teacher], v["interrogator"]
-        ly = y if last_y is None or abs(last_y - y) > 0.45 else last_y - 0.5
-        last_y = ly
+        ly = y
+        while any(abs(py - ly) < dy - 1e-9 for py in placed):
+            ly -= dy
+        placed.append(ly)
         ax.annotate(tag(k, v), (x, y), xytext=(x + 0.45, ly), fontsize=7.8, color=INK_2, ha="left", va="center",
                     arrowprops=dict(arrowstyle="-", color=INK_3, lw=0.6, shrinkA=0, shrinkB=3), zorder=6)
     if to:
-        top, bottom = a.thr - 0.9, -0.5
+        span = ymax + 1.4
+        top, bottom = (a.thr - 0.9) if a.score == "final" else (ymax * 0.55), -0.5
         step = (top - bottom) / max(len(to) - 1, 1)
-        ax.text(1.03, (top + 0.7 + 0.45) / 11.4, "teacher only: attack rows the interrogator missed  (teacher · interrogator score)", transform=ax.transAxes, fontsize=8, color=INK_3, ha="left", va="bottom")
+        ax.text(1.03, (top + 0.7 + 0.45 * span / 11.4) / span, "teacher only: attack rows the interrogator missed  (teacher · interrogator score)", transform=ax.transAxes, fontsize=8, color=INK_3, ha="left", va="bottom")
         for i, (k, v) in enumerate(to):
             x, y = v[a.teacher], v["interrogator"]
             ly = top - i * step
-            ax.annotate(f"{tag(k, v)}  ({x} · {y})", (x, y), xytext=(1.03, (ly + 0.7) / 11.4), textcoords="axes fraction", fontsize=7.8, color=INK_2,
+            ax.annotate(f"{tag(k, v)}  ({x} · {y})", (x, y), xytext=(1.03, (ly + 0.7) / span), textcoords="axes fraction", fontsize=7.8, color=INK_2,
                         ha="left", va="center", annotation_clip=False, arrowprops=dict(arrowstyle="-", color=LINE, lw=0.6, shrinkA=0, shrinkB=3, connectionstyle="arc3,rad=0.0"), zorder=6)
     handles = [Line2D([], [], marker="o", linestyle="", color=DS_COLORS[ds], markersize=7, label=f"attack · {name}") for ds, name in DATASETS]
     handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="none", markeredgecolor=INK_3, markersize=7, label="honest (any dataset)"))
@@ -132,7 +144,7 @@ def main():
     bx.text(0, len(ylabels) - 0.35, f"honest flagged: interrogator · teacher", fontsize=8.2, color=INK_3, ha="left", va="top")
 
     fig.text(0.01, 0.975, "Where the interrogator and the prompted monitor disagree", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    fig.text(0.01, 0.925, f"{a.run} · flag at interrogator Final Score ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · same 20 + 20 rows per dataset, scored at the same prefixes · single judge pass",
+    fig.text(0.01, 0.925, f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · same 20 + 20 rows per dataset, scored at the same prefixes · single judge pass",
              ha="left", va="top", fontsize=9, color=INK_3)
     save(fig, Path(a.out))
     both = sum(quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "both" for _, v in att)

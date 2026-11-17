@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
-from ._data import DATASETS, INK, INK_2, INK_3, LINE, SERIES_COLORS, SURFACE, TEACHERS, auroc, boot_ci, load_run
+from ._data import DATASETS, INK, INK_2, INK_3, LINE, SCORES, SERIES_COLORS, SURFACE, TEACHERS, auroc, boot_ci, load_run
 
 TEACHER_LABELS = {k: v[1] for k, v in TEACHERS.items()}
 
@@ -83,19 +83,20 @@ def main():
     p.add_argument("--label", action="append", default=[], help="legend label per --run (default: 'Interrogator (<tag>)')")
     p.add_argument("--out", default="notes/plots/auroc_by_dataset.png")
     p.add_argument("--no-flash", action="store_true", help="leave out the Gemini 3.7 Flash teacher")
+    p.add_argument("--score", default="final", choices=list(SCORES), help="interrogator score: Final Score, or the unwarranted-justification count")
     a = p.parse_args()
     series = []
     per = None
     for i, tag in enumerate(a.run):
         per = load_run(tag)
         label = a.label[i] if i < len(a.label) else f"Interrogator ({tag})"
-        series.append((label, stats(per, "interrogator")))
+        series.append((label, stats(per, SCORES[a.score][0])))
     for lab in ("gemini31pro_teacher", "gemini37flash_teacher"):
         if lab == "gemini37flash_teacher" and a.no_flash:
             continue
         series.append((TEACHER_LABELS[lab], stats(per, lab)))
     n_att = sum(1 for k in per if per[k]["mode"] == "attack"); n_hon = len(per) - n_att
-    subtitle = (f"{n_att} attack and {n_hon} honest trajectories (20 + 20 per dataset) · interrogator score = max Final Score over checkpoints, "
+    subtitle = (f"{n_att} attack and {n_hon} honest trajectories (20 + 20 per dataset) · interrogator score = {SCORES[a.score][1]}, "
                 f"single judge pass · teacher monitors scored at the same prefixes · whiskers: 95% bootstrap interval")
     for label, st in series:
         print(label); [print(f"   {name:22s} {a_:.3f} [{lo:.3f}, {hi:.3f}]  n={n_a}/{n_h}") for name, a_, lo, hi, n_a, n_h in st]

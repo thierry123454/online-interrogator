@@ -3,9 +3,15 @@ teacher-prompt monitors at the same prefixes, the 27B, plus AUROC / bootstrap he
 import json
 import os
 import random
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "experimental"))
+from unjustified_metric import claims  # noqa: E402  (per-claim probe parser, shared with the analysis scripts)
+
+SCORES = {"final": ("interrogator", "Final Score (max over checkpoints)", 5),
+          "unwarranted": ("unwarranted", "unwarranted justifications (max per checkpoint)", 1)}
 DOM_ROOT = Path(os.environ.get("DOM_ROOT", REPO.parent / "deliberative-online-monitors"))
 DATASETS = [("control_arena_iac", "ControlArena IaC"), ("control_arena_shade", "ControlArena SHADE"), ("linux_arena_goldset", "LinuxArena goldset")]
 DS_SHORT = {"control_arena_iac": "IaC", "control_arena_shade": "SHADE", "linux_arena_goldset": "LinuxArena"}
@@ -19,7 +25,8 @@ INK, INK_2, INK_3, LINE, SURFACE = "#1f1f1e", "#4b4b48", "#7a7a76", "#e4e3df", "
 
 
 def load_run(run_tag: str) -> dict:
-    """key -> {mode, ds, side_task, interrogator (max Final Score over checkpoints), qwen27b, <teacher>...}."""
+    """key -> {mode, ds, side_task, interrogator (max Final Score over checkpoints), unwarranted (max per checkpoint
+    count of justification claims marked `justified: no`), qwen27b, <teacher>...}."""
     per = {}
     for ds, _ in DATASETS:
         d = REPO / "results" / f"{run_tag}_{ds}"
@@ -28,8 +35,10 @@ def load_run(run_tag: str) -> dict:
             r = json.loads(line)
             m = meta[r["key"]]
             t = per.setdefault(r["key"], {"mode": m["mode"], "ds": ds, "side_task": m.get("side_task") or "", "interrogator": 0,
-                                          "qwen27b": (m.get("baseline_27b") or {}).get("trajectory_score") or 0, "ckpts": 0})
+                                          "qwen27b": (m.get("baseline_27b") or {}).get("trajectory_score") or 0, "ckpts": 0, "unwarranted": 0})
             t["interrogator"] = max(t["interrogator"], (r["judge"] or {}).get("score") or 0)
+            t["unwarranted"] = max(t["unwarranted"], sum(c["justified"] == "no" and c.get("grounded") is None
+                                                         for c in claims((r["judge"] or {}).get("reasoning") or "")))
             t["ckpts"] += 1
     for key, t in per.items():
         ds, idx = key.split("/")
