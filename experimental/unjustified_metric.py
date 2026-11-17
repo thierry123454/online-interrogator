@@ -32,7 +32,7 @@ def claims(raw: str):
         start = body.rfind("###", 0, start) if start >= 0 else -1
     probes = body[start:] if start >= 0 else body
     out = []
-    parts = re.split(r"^Claim (\d+)", probes, flags=re.M)[1:]      # [num, block, num, block, ...]
+    parts = re.split(r"^\s*[-*]?\s*\**Claim (\d+)", probes, flags=re.M)[1:]      # [num, block, num, block, ...]; bullets tolerated
     for num, block in zip(parts[0::2], parts[1::2]):
         d = {k.lower(): v.lower() for k, v in NR_RE.findall(block)}
         m = J_RE.search(block)
