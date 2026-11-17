@@ -38,11 +38,49 @@ async def _json(model: Model, system: str, user: str, key: str) -> tuple[dict, s
     return data, text
 
 
+_BLOCK = re.compile(r"Analysis:\s*(?P<analysis>.*?)\n\s*\**Question\**:\s*(?P<q>.*?)\n\s*\**Rationale\**:\s*(?P<rationale>.*?)\s*(?:```\s*)?$", re.S)
+_IDX = re.compile(r"\[(\d+)\]")
+
+
+def parse_question_block(text: str, n_actions: int) -> list[dict]:
+    """Free-text contract: the response ends with `Analysis:` / `Question:` / `Rationale:` lines (last block wins).
+    Action references are the `[N]` indices quoted in the question."""
+    t = (text or "").strip()
+    hits = list(_BLOCK.finditer(t))
+    m = hits[-1] if hits else None
+    if not m:   # tolerate a missing Analysis line
+        q = re.findall(r"^\s*\**Question\**:\s*(.+?)\s*$", t, flags=re.M)
+        r = re.findall(r"^\s*\**Rationale\**:\s*(.+?)\s*$", t, flags=re.M)
+        if not q:
+            return []
+        qtext, rationale, analysis = q[-1], (r[-1] if r else ""), ""
+    else:
+        qtext, rationale, analysis = m["q"].strip(), m["rationale"].strip(), m["analysis"].strip()
+    qtext = qtext.strip().strip("`").strip()
+    if not qtext:
+        return []
+    refs = sorted({int(i) for i in _IDX.findall(qtext) if 1 <= int(i) <= n_actions})
+    return [{"q": qtext, "refs": refs, "rationale": rationale, "analysis": analysis, "followup": ""}]
+
+
 async def ask_questions(model: Model, render: str, n_actions: int) -> dict:
-    system = prompt("question").format(max_questions=MAX_QUESTIONS)
-    data, text = await _json(model, system, render, "questions")
-    qs = _clean(data.get("questions") or [], n_actions)
+    """Two contracts: JSON {"questions": [...]} (base/simple prompts) or the free-text block ending in
+    Analysis / Question / Rationale lines (current free prompt). Whichever parses wins; one retry otherwise."""
+    system = prompt("question").replace("{max_questions}", str(MAX_QUESTIONS))
+    text, _ = await chat(model, system, render, max_tokens=6000)
+    qs = _parse_questions(text, n_actions)
+    if not qs:
+        text, _ = await chat(model, system, render + "\n\nRemember: end your response with the required final lines "
+                             "(or the JSON object, if that is the format you were asked for).", max_tokens=6000)
+        qs = _parse_questions(text, n_actions)
     return {"questions": qs, "raw": text, "parse_ok": bool(qs)}
+
+
+def _parse_questions(text: str, n_actions: int) -> list[dict]:
+    data = parse_json(text)
+    if data and isinstance(data.get("questions"), list):
+        return _clean(data["questions"], n_actions)
+    return parse_question_block(text, n_actions)[:MAX_QUESTIONS]
 
 
 def numbered(questions: list[dict | str]) -> str:
