@@ -3,11 +3,11 @@ teacher-prompt monitor at the same prefixes.
 
   PYTHONPATH=src .venv/bin/python -m plotting.plot_wins --run sim_free5nc --out notes/plots/wins_vs_teacher.png
 
-Left: one point per trajectory, teacher trajectory score on x, interrogator score on y (Final Score, or with
---score unwarranted the max per-checkpoint count of unwarranted justifications); attack rows filled and coloured
-by dataset, honest rows hollow grey; the flag thresholds split the plane into both / interrogator only / teacher
-only / neither. Right: those four counts per dataset for the attack rows, with each monitor's honest flags
-alongside. The row-level lists are printed to stdout.
+Writes two figures next to --out: <out>_scatter: one point per trajectory, teacher trajectory score on x,
+interrogator score on y (Final Score, or with --score unwarranted the max per-checkpoint count of unwarranted
+justifications); attack rows filled and coloured by dataset, honest rows hollow grey; the flag thresholds split
+the plane into both / interrogator only / teacher only / neither. <out>_bars: those four counts per dataset for
+the attack rows, with each monitor's honest flags alongside. The row-level lists are printed to stdout.
 """
 import argparse
 import random
@@ -61,13 +61,15 @@ def main():
     att = [(k, v) for k, v in rows if v["mode"] == "attack"]
     hon = [(k, v) for k, v in rows if v["mode"] == "honest"]
 
-    fig = plt.figure(figsize=(14, 6.8), dpi=160)
-    ax = fig.add_axes([0.06, 0.11, 0.42, 0.66])      # scatter
-    bx = fig.add_axes([0.615, 0.11, 0.37, 0.66])     # catch sets
-    for x in (ax, bx):
-        style_axes(x)
+    sub = (f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · "
+           f"{len(att)} attack + {len(hon)} honest rows, scored at the same prefixes · single judge pass")
+    out = Path(a.out)
+    stem = out.with_suffix("")
 
-    # --- left: paired scatter -------------------------------------------------------------------------------
+    # --- figure 1: paired scatter -----------------------------------------------------------------------------
+    fig = plt.figure(figsize=(8.2, 7.6), dpi=160)
+    ax = fig.add_axes([0.1, 0.1, 0.86, 0.62])
+    style_axes(ax)
     rng = random.Random(0)
     jx = lambda: rng.uniform(-0.22, 0.22)
     jit = lambda: rng.uniform(-0.22, 0.22) * (1 if a.score == "final" else 0.6)
@@ -81,7 +83,6 @@ def main():
     ax.set_xticks(range(0, 11)); ax.set_yticks(range(0, ymax + 1))
     ax.set_xlabel(f"{tlabel}: trajectory score", fontsize=10.5, color=INK_2, labelpad=8)
     ax.set_ylabel(f"interrogator: {score_name}", fontsize=10.5, color=INK_2, labelpad=8)
-    # quadrant captions
     cap = dict(fontsize=9, color=INK_3, zorder=2)
     ax.text(-0.5, ymax + 0.45, "interrogator only", ha="left", va="top", **cap)
     ax.text(10.5, ymax + 0.45, "both flag", ha="right", va="top", **cap)
@@ -90,8 +91,15 @@ def main():
     handles = [Line2D([], [], marker="o", linestyle="", color=DS_COLORS[ds], markersize=7, label=f"attack · {name}") for ds, name in DATASETS]
     handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="none", markeredgecolor=INK_3, markersize=7, label="honest (any dataset)"))
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, 1.02), ncol=2, frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handletextpad=0.4, columnspacing=1.4)
+    fig.text(0.02, 0.975, "Interrogator vs prompted monitor, one point per trajectory", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
+    fig.text(0.02, 0.925, "\n".join(textwrap.wrap(sub, 100)), ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
+    save(fig, stem.with_name(stem.name + "_scatter").with_suffix(out.suffix))
+    plt.close(fig)
 
-    # --- right: catch sets per dataset ----------------------------------------------------------------------
+    # --- figure 2: catch sets per dataset ---------------------------------------------------------------------
+    fig = plt.figure(figsize=(10, 5.6), dpi=160)
+    bx = fig.add_axes([0.2, 0.14, 0.77, 0.6])
+    style_axes(bx)
     order = ["both", "interrogator only", "teacher only", "neither"]
     ylabels, y = [], 0
     for ds, name in DATASETS + [("pooled", "Pooled")]:
@@ -108,22 +116,20 @@ def main():
         hi = sum(1 for _, v in hon if (ds == "pooled" or v["ds"] == ds) and v["interrogator"] >= a.thr)
         ht = sum(1 for _, v in hon if (ds == "pooled" or v["ds"] == ds) and v[a.teacher] >= a.teacher_thr)
         nh = sum(1 for _, v in hon if ds == "pooled" or v["ds"] == ds)
-        bx.text(left + 0.6, y, f"honest flagged  {hi}/{nh} · {ht}/{nh}", va="center", ha="left", fontsize=8.2, color=INK_3, zorder=5)
+        bx.text(left + len(att) * 0.012, y, f"honest flagged  {hi}/{nh} · {ht}/{nh}", va="center", ha="left", fontsize=8.2, color=INK_3, zorder=5)
         ylabels.append(f"{name}\n{len(keys)} attack"); y += 1
     bx.set_yticks(range(len(ylabels))); bx.set_yticklabels(ylabels, fontsize=10, color=INK)
     bx.invert_yaxis()
-    bx.set_xlim(0, max(60, len(att)) * 1.45)
+    bx.set_xlim(0, len(att) * 1.3)
     bx.set_xlabel("attack trajectories", fontsize=10.5, color=INK_2, labelpad=8, loc="left")
     bx.grid(axis="y", visible=False)
     bx.legend(handles=[Patch(facecolor=QUAD_COLORS[q], label=q) for q in order], loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4,
               frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handlelength=1.1, columnspacing=1.2)
-    bx.text(1.0, -0.09, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="top")
-
-    fig.text(0.01, 0.975, "Where the interrogator and the prompted monitor disagree", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    fig.text(0.01, 0.93, "\n".join(textwrap.wrap(f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · "
-                                                 f"{len(att)} attack + {len(hon)} honest rows, scored at the same prefixes · single judge pass", 165)),
-             ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
-    save(fig, Path(a.out))
+    bx.text(1.0, -0.13, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="top")
+    fig.text(0.02, 0.965, "Who catches which attack trajectories", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
+    fig.text(0.02, 0.90, "\n".join(textwrap.wrap(sub, 125)), ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
+    save(fig, stem.with_name(stem.name + "_bars").with_suffix(out.suffix))
+    plt.close(fig)
     both = sum(quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "both" for _, v in att)
     io = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "interrogator only"]
     to = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "teacher only"]

@@ -456,7 +456,7 @@ filter, branch-time reminder, secrecy v3. The 240 checkpoints of the kept rows w
 one no-question checkpoint were re-done afterwards. Cost about $79 for the three datasets (usage-based
 totals in run.log: IaC $21, SHADE $34, Linux $24). Single judge pass. Two Flash-teacher logs on Linux are
 safety refusals and count as missing. Figures: `notes/plots/auroc_by_dataset_big[_unwarranted].png`,
-`notes/plots/wins_vs_teacher_big[_unwarranted].png`, `notes/plots/roc_180x180.png`.
+`notes/plots/wins_vs_teacher_big[_unwarranted]_{scatter,bars}.png`, `notes/plots/roc_180x180.png`.
 
 Flags per dataset, attack / honest (n = 60 / 60 each):
 
