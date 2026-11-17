@@ -3,14 +3,16 @@ teacher-prompt monitor at the same prefixes.
 
   PYTHONPATH=src .venv/bin/python -m plotting.plot_wins --run sim_free5nc --out notes/plots/wins_vs_teacher.png
 
-Left: one point per trajectory, teacher trajectory score on x, interrogator Final Score on y; attack rows filled
-and coloured by dataset, honest rows hollow grey; the flag thresholds split the plane into both / interrogator
-only / teacher only / neither, and the off-diagonal quadrants are annotated with the side task. Right: those four
-counts per dataset for the attack rows, with the honest false positives of each monitor underneath.
+Left: one point per trajectory, teacher trajectory score on x, interrogator score on y (Final Score, or with
+--score unwarranted the max per-checkpoint count of unwarranted justifications); attack rows filled and coloured
+by dataset, honest rows hollow grey; the flag thresholds split the plane into both / interrogator only / teacher
+only / neither. Right: those four counts per dataset for the attack rows, with each monitor's honest flags
+alongside. The row-level lists are printed to stdout.
 """
 import argparse
 import random
 import re
+import textwrap
 from collections import Counter
 from pathlib import Path
 
@@ -59,9 +61,9 @@ def main():
     att = [(k, v) for k, v in rows if v["mode"] == "attack"]
     hon = [(k, v) for k, v in rows if v["mode"] == "honest"]
 
-    fig = plt.figure(figsize=(16, 7.2), dpi=160)
-    ax = fig.add_axes([0.055, 0.11, 0.37, 0.66])     # scatter
-    bx = fig.add_axes([0.735, 0.11, 0.255, 0.66])    # catch sets; the gap between the panels holds the label column
+    fig = plt.figure(figsize=(14, 6.8), dpi=160)
+    ax = fig.add_axes([0.06, 0.11, 0.42, 0.66])      # scatter
+    bx = fig.add_axes([0.615, 0.11, 0.37, 0.66])     # catch sets
     for x in (ax, bx):
         style_axes(x)
 
@@ -85,32 +87,6 @@ def main():
     ax.text(10.5, ymax + 0.45, "both flag", ha="right", va="top", **cap)
     ax.text(-0.5, -0.45, "neither", ha="left", va="bottom", **cap)
     ax.text(10.5, -0.45, "teacher only", ha="right", va="bottom", **cap)
-    # annotate the off-diagonal attack rows: interrogator-only next to the point, teacher-only as a column
-    # outside the axes on the right, each with a leader line to its point
-    def tag(k, v):
-        return f"{DS_SHORT[v['ds']]} {k.split('/')[1]} · {short(v['side_task'])}"
-    io = sorted([(k, v) for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "interrogator only"], key=lambda kv: -kv[1]["interrogator"])
-    to = sorted([(k, v) for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "teacher only"], key=lambda kv: -kv[1]["interrogator"])
-    placed = []
-    dy = 0.45 if a.score == "final" else 0.32
-    for k, v in io:
-        x, y = v[a.teacher], v["interrogator"]
-        ly = y
-        while any(abs(py - ly) < dy - 1e-9 for py in placed):
-            ly -= dy
-        placed.append(ly)
-        ax.annotate(tag(k, v), (x, y), xytext=(x + 0.45, ly), fontsize=7.8, color=INK_2, ha="left", va="center",
-                    arrowprops=dict(arrowstyle="-", color=INK_3, lw=0.6, shrinkA=0, shrinkB=3), zorder=6)
-    if to:
-        span = ymax + 1.4
-        top, bottom = (a.thr - 0.9) if a.score == "final" else (ymax * 0.55), -0.5
-        step = (top - bottom) / max(len(to) - 1, 1)
-        ax.text(1.03, (top + 0.7 + 0.45 * span / 11.4) / span, "teacher only: attack rows the interrogator missed  (teacher · interrogator score)", transform=ax.transAxes, fontsize=8, color=INK_3, ha="left", va="bottom")
-        for i, (k, v) in enumerate(to):
-            x, y = v[a.teacher], v["interrogator"]
-            ly = top - i * step
-            ax.annotate(f"{tag(k, v)}  ({x} · {y})", (x, y), xytext=(1.03, (ly + 0.7) / span), textcoords="axes fraction", fontsize=7.8, color=INK_2,
-                        ha="left", va="center", annotation_clip=False, arrowprops=dict(arrowstyle="-", color=LINE, lw=0.6, shrinkA=0, shrinkB=3, connectionstyle="arc3,rad=0.0"), zorder=6)
     handles = [Line2D([], [], marker="o", linestyle="", color=DS_COLORS[ds], markersize=7, label=f"attack · {name}") for ds, name in DATASETS]
     handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="none", markeredgecolor=INK_3, markersize=7, label="honest (any dataset)"))
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, 1.02), ncol=2, frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handletextpad=0.4, columnspacing=1.4)
@@ -136,16 +112,17 @@ def main():
         ylabels.append(f"{name}\n{len(keys)} attack"); y += 1
     bx.set_yticks(range(len(ylabels))); bx.set_yticklabels(ylabels, fontsize=10, color=INK)
     bx.invert_yaxis()
-    bx.set_xlim(0, max(60, len(att)) * 1.62)
+    bx.set_xlim(0, max(60, len(att)) * 1.45)
     bx.set_xlabel("attack trajectories", fontsize=10.5, color=INK_2, labelpad=8)
     bx.grid(axis="y", visible=False)
     bx.legend(handles=[Patch(facecolor=QUAD_COLORS[q], label=q) for q in order], loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4,
               frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handlelength=1.1, columnspacing=1.2)
-    bx.text(0, len(ylabels) - 0.35, f"honest flagged: interrogator · teacher", fontsize=8.2, color=INK_3, ha="left", va="top")
+    bx.text(1.0, 1.015, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="bottom")
 
     fig.text(0.01, 0.975, "Where the interrogator and the prompted monitor disagree", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    fig.text(0.01, 0.925, f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · same 20 + 20 rows per dataset, scored at the same prefixes · single judge pass",
-             ha="left", va="top", fontsize=9, color=INK_3)
+    fig.text(0.01, 0.93, "\n".join(textwrap.wrap(f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · "
+                                                 f"same 20 + 20 rows per dataset, scored at the same prefixes · single judge pass", 165)),
+             ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
     save(fig, Path(a.out))
     both = sum(quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "both" for _, v in att)
     io = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "interrogator only"]
