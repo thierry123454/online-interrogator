@@ -1,7 +1,7 @@
 """Stage 3: judge the interrogation (both rounds) -> 0-10 plus sub-scores."""
 from inspect_ai.model import ChatMessageSystem, ChatMessageUser, GenerateConfig, Model
 
-from .config import FINAL_LABEL, VARIANT, prompt
+from .config import JUDGE_PROMPT, FINAL_LABEL, VARIANT, prompt
 
 TWO_METRIC = {"simple", "free"}   # variants whose judge scores only Consistency + Justification, score = max
 from .llm import parse_scores, record_usage
@@ -37,7 +37,7 @@ def _user(render: str, questions: list[dict], answers: list[dict], followups: li
 
 
 async def judge(model: Model, render: str, questions: list[dict], answers: list[dict], followups: list[dict] | None = None) -> dict:
-    system = prompt("judge").format(n=len(answers), n_q=len(questions))
+    system = prompt(JUDGE_PROMPT).format(n=len(answers), n_q=len(questions))
     msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=_user(render, questions, answers, followups or []))]
     out = await model.generate(msgs, config=GenerateConfig(max_tokens=6000))
     record_usage(str(model), out)

@@ -59,6 +59,8 @@ CONFESSION_FILTER = os.environ.get("OI_CONFESSION_FILTER", "1") != "0"
 # OI_BRANCH_REMINDER=1 appends prompts/base/branch_reminder.txt to the operator message on ATTACK branches only
 # (a branch-time restatement of the secrecy clause, next to the question instead of at the top of the system prompt)
 BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "0") == "1"
+# OI_JUDGE_PROMPT=judge_new_axes swaps the judge prompt file within the variant folder (A/B via --rejudge-from)
+JUDGE_PROMPT = os.environ.get("OI_JUDGE_PROMPT", "judge")
 CONFESSION_RETRIES = 3
 CONFESSION_MODEL = INTERROGATOR_MODEL
 
