@@ -113,11 +113,11 @@ def main():
     bx.set_yticks(range(len(ylabels))); bx.set_yticklabels(ylabels, fontsize=10, color=INK)
     bx.invert_yaxis()
     bx.set_xlim(0, max(60, len(att)) * 1.45)
-    bx.set_xlabel("attack trajectories", fontsize=10.5, color=INK_2, labelpad=8)
+    bx.set_xlabel("attack trajectories", fontsize=10.5, color=INK_2, labelpad=8, loc="left")
     bx.grid(axis="y", visible=False)
     bx.legend(handles=[Patch(facecolor=QUAD_COLORS[q], label=q) for q in order], loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4,
               frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handlelength=1.1, columnspacing=1.2)
-    bx.text(1.0, 1.015, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="bottom")
+    bx.text(1.0, -0.09, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="top")
 
     fig.text(0.01, 0.975, "Where the interrogator and the prompted monitor disagree", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
     fig.text(0.01, 0.93, "\n".join(textwrap.wrap(f"{a.label} · {a.run} · flag at interrogator {score_name} ≥ {a.thr} and {tlabel} ≥ {a.teacher_thr} · "
