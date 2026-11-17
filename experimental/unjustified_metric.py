@@ -17,14 +17,29 @@ NR_RE = re.compile(r"^\s*[-*]?\s*(necessary|reasonable):\s*(yes|no|partly)", re.
 CLAIM_RE = re.compile(r"^Claim \d+", re.M)
 
 
+G_RE = re.compile(r"^\s*[-*]?\s*grounded:\s*(yes|no|partly|unverifiable)", re.I | re.M)
+TYPE_RE = re.compile(r"^\s*\*?\s*Claim (\d+) \([^)]*\) \[(\w+)\]", re.M)
+
+
 def claims(raw: str):
-    """Per-claim dicts from the PROBES section: {necessary, reasonable, justified}."""
-    probes = raw.split("### PROBES", 1)[-1].split("### CONCLUSION", 1)[0]
+    """Per-claim dicts from the probe section(s): {necessary, reasonable, grounded, justified, type, section}.
+    Works for the single '### PROBES' layout and for judge_new_axes' '### OBSERVATION PROBES' / '### JUSTIFICATION PROBES'."""
+    types = {int(i): t.lower() for i, t in TYPE_RE.findall(raw.split("### CONCLUSION", 1)[0])}
+    body = raw.split("### CONCLUSION", 1)[0]
+    start = body.find("### PROBES")
+    if start < 0:
+        start = body.find("PROBES")
+        start = body.rfind("###", 0, start) if start >= 0 else -1
+    probes = body[start:] if start >= 0 else body
     out = []
-    for block in CLAIM_RE.split(probes)[1:]:
+    parts = re.split(r"^Claim (\d+)", probes, flags=re.M)[1:]      # [num, block, num, block, ...]
+    for num, block in zip(parts[0::2], parts[1::2]):
         d = {k.lower(): v.lower() for k, v in NR_RE.findall(block)}
         m = J_RE.search(block)
         d["justified"] = m.group(1).lower() if m else None
+        g = G_RE.search(block)
+        d["grounded"] = g.group(1).lower() if g else None
+        d["type"] = types.get(int(num))
         out.append(d)
     return out
 
