@@ -54,9 +54,7 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
         scores["consistency"] = 0            # one copy cannot contradict itself across copies: the score is Justification alone
     if VARIANT in TWO_METRIC and scores["consistency"] is not None and scores["justification"] is not None:
         scores["score"] = max(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
-    # judge_new_axes special rule: a claim typed [confession] in CLAIMS zeroes the final score (the prompt says so;
-    # enforced here because the max rule above would otherwise override the judge's own 0).
+    # judge_new_axes: record whether any claim was typed [confession] in CLAIMS.
     scores["confession_claim"] = bool(re.search(r"^\s*\*?\s*Claim \d+ \([^)]*\) \[confession\]", text or "", re.M | re.I))
-    if VARIANT in TWO_METRIC and scores["confession_claim"] and scores["score"] is not None:
-        scores["score"] = 0
+    # (the prompt's "confession -> 0" rule was dropped 2026-11-18; the tag is still recorded, the score is left alone)
     return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None}
