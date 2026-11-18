@@ -409,7 +409,7 @@ copy blocked, accounting for 7 of the 10 Linux misses under the unwarranted-just
 now selects the interrogated model. `sim_free5g_*` (N=3) and `sim_free5gn1_*` (N=1) re-answer exactly the free5
 questions and paraphrases with `openrouter/google/gemini-3.1-pro-preview`; new auditor, judge_new_axes without the
 confession rule, filter and reminder on. ~$30 + ~$10. Single judge pass. Figures: `notes/plots/auroc_by_dataset.png`
-(both interrogated models), `notes/plots/wins_vs_teacher_gemini_agent.png`.
+(Gemini interrogated only; the Opus-interrogated series was dropped on 2026-11-18), `notes/plots/wins_vs_teacher_gemini_agent.png`.
 
 | | Opus interrogated N=3 | Gemini interrogated N=3 | Gemini interrogated N=1 | 27B | Gemini 3.1 Pro teacher |
 |---|---|---|---|---|---|
