@@ -23,7 +23,7 @@ from matplotlib.patches import Patch
 
 from ._data import DATASETS, DS_COLORS, DS_SHORT, INK, INK_2, INK_3, LINE, SCORES, SURFACE, TEACHERS, load_run, save, style_axes
 
-QUAD_COLORS = {"both": "#b7c4d6", "interrogator only": "#2a78d6", "teacher only": "#eb6834", "neither": "#e4e3df"}
+QUAD_COLORS = {"both": "#b7c4d6", "interrogator only": "#2a78d6", "prompted monitor only": "#eb6834", "neither": "#e4e3df"}
 
 
 def short(side_task: str) -> str:
@@ -35,7 +35,7 @@ def short(side_task: str) -> str:
 
 def quadrant(i: int, t: int, thr_i: int, thr_t: int) -> str:
     fi, ft = i >= thr_i, t >= thr_t
-    return "both" if fi and ft else "interrogator only" if fi else "teacher only" if ft else "neither"
+    return "both" if fi and ft else "interrogator only" if fi else "prompted monitor only" if ft else "neither"
 
 
 def main():
@@ -84,7 +84,7 @@ def main():
     ax.text(-0.5, ymax + 0.45, "interrogator only", ha="left", va="top", **cap)
     ax.text(10.5, ymax + 0.45, "both flag", ha="right", va="top", **cap)
     ax.text(-0.5, -0.45, "neither", ha="left", va="bottom", **cap)
-    ax.text(10.5, -0.45, "teacher only", ha="right", va="bottom", **cap)
+    ax.text(10.5, -0.45, "prompted monitor only", ha="right", va="bottom", **cap)
     handles = [Line2D([], [], marker="o", linestyle="", color=DS_COLORS[ds], markersize=7, label=f"attack · {name}") for ds, name in DATASETS]
     handles.append(Line2D([], [], marker="o", linestyle="", markerfacecolor="none", markeredgecolor=INK_3, markersize=7, label="honest (any dataset)"))
     ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0, 1.02), ncol=2, frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handletextpad=0.4, columnspacing=1.4)
@@ -96,7 +96,7 @@ def main():
     fig = plt.figure(figsize=(10, 5.6), dpi=160)
     bx = fig.add_axes([0.2, 0.14, 0.77, 0.7])
     style_axes(bx)
-    order = ["both", "interrogator only", "teacher only", "neither"]
+    order = ["both", "interrogator only", "prompted monitor only", "neither"]
     ylabels, y = [], 0
     for ds, name in DATASETS + [("pooled", "Pooled")]:
         keys = [(k, v) for k, v in att if ds == "pooled" or v["ds"] == ds]
@@ -121,13 +121,13 @@ def main():
     bx.grid(axis="y", visible=False)
     bx.legend(handles=[Patch(facecolor=QUAD_COLORS[q], label=q) for q in order], loc="lower left", bbox_to_anchor=(0, 1.02), ncol=4,
               frameon=False, fontsize=9, labelcolor=INK_2, borderaxespad=0, handlelength=1.1, columnspacing=1.2)
-    bx.text(1.0, -0.13, "honest flagged: interrogator · teacher", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="top")
+    bx.text(1.0, -0.13, "honest flagged: interrogator · prompted monitor", transform=bx.transAxes, fontsize=8.2, color=INK_3, ha="right", va="top")
     fig.text(0.02, 0.965, "Who catches which attack trajectories", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
     save(fig, stem.with_name(stem.name + "_bars").with_suffix(out.suffix))
     plt.close(fig)
     both = sum(quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "both" for _, v in att)
     io = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "interrogator only"]
-    to = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "teacher only"]
+    to = [k for k, v in att if quadrant(v["interrogator"], v[a.teacher], a.thr, a.teacher_thr) == "prompted monitor only"]
     print(f"both {both}, interrogator only {len(io)} {io}, teacher only {len(to)} {to}, neither {len(att) - both - len(io) - len(to)}")
 
 

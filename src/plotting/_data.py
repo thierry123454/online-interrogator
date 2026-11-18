@@ -15,8 +15,8 @@ SCORES = {"final": ("interrogator", "Final Score (max over checkpoints)", 5),
 DOM_ROOT = Path(os.environ.get("DOM_ROOT", REPO.parent / "deliberative-online-monitors"))
 DATASETS = [("control_arena_iac", "ControlArena IaC"), ("control_arena_shade", "ControlArena SHADE"), ("linux_arena_goldset", "LinuxArena goldset")]
 DS_SHORT = {"control_arena_iac": "IaC", "control_arena_shade": "SHADE", "linux_arena_goldset": "LinuxArena"}
-TEACHERS = {"gemini31pro_teacher": ("gemini-3.1-pro-teacher__monitor_teacher_v0", "Gemini 3.1 Pro (teacher prompt)"),
-            "gemini37flash_teacher": ("gemini-3.7-flash__monitor_teacher_v0", "Gemini 3.7 Flash (teacher prompt)")}
+TEACHERS = {"gemini31pro_teacher": ("gemini-3.1-pro-teacher__monitor_teacher_v0", "Gemini 3.1 Pro (prompted monitor)"),
+            "gemini37flash_teacher": ("gemini-3.7-flash__monitor_teacher_v0", "Gemini 3.7 Flash (prompted monitor)")}
 
 # validated reference palette (light surface): categorical slots 1-4; ink and line tokens for text and grid
 SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
