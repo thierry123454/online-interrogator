@@ -11,7 +11,6 @@ import argparse
 import json
 import random
 import sys
-import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -37,7 +36,7 @@ def stats(per: dict, series: str):
     return out
 
 
-def plot(series: list[tuple[str, list]], out: Path, subtitle: str):
+def plot(series: list[tuple[str, list]], out: Path):
     rows = [s[0] for s in series[0][1]]
     n_series = len(series)
     fig_h = 2.2 + 0.62 * len(rows) * max(1, n_series / 2.4)
@@ -68,10 +67,9 @@ def plot(series: list[tuple[str, list]], out: Path, subtitle: str):
     ax.text(0.503, -0.5 + 0.02, "chance", fontsize=8.5, color=INK_3, va="top", ha="left")
     ax.set_xlabel("AUROC (trajectory level, attack vs honest)", fontsize=10.5, color=INK_2, labelpad=8)
     fig.text(0.01, 0.985, "Scheming detection by dataset", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    fig.text(0.01, 0.935, "\n".join(textwrap.wrap(subtitle, 150)), ha="left", va="top", fontsize=9, color=INK_3, linespacing=1.4)
     ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01), ncol=min(n_series, 2), frameon=False, fontsize=9.5, labelcolor=INK_2,
               handlelength=1.1, handleheight=0.8, columnspacing=1.6, borderaxespad=0)
-    fig.tight_layout(rect=(0, 0, 1, 0.84))
+    fig.tight_layout(rect=(0, 0, 1, 0.9))
     out.parent.mkdir(parents=True, exist_ok=True)
     from ._data import save
     save(fig, out)
@@ -95,14 +93,9 @@ def main():
         if lab == "gemini37flash_teacher" and a.no_flash:
             continue
         series.append((TEACHER_LABELS[lab], stats(per, lab)))
-    n_att = sum(1 for k in per if per[k]["mode"] == "attack"); n_hon = len(per) - n_att
-    per_ds = sorted({(per[k]["ds"], sum(1 for j in per if per[j]["ds"] == per[k]["ds"] and per[j]["mode"] == "attack")) for k in per})
-    n_ds = sorted({n for _, n in per_ds})
-    subtitle = (f"{n_att} attack and {n_hon} honest trajectories ({' / '.join(str(n) for n in n_ds)} + {' / '.join(str(n) for n in n_ds)} per dataset) · interrogator score = {SCORES[a.score][1]}, "
-                f"single judge pass · teacher monitors scored at the same prefixes · whiskers: 95% bootstrap interval")
     for label, st in series:
         print(label); [print(f"   {name:22s} {a_:.3f} [{lo:.3f}, {hi:.3f}]  n={n_a}/{n_h}") for name, a_, lo, hi, n_a, n_h in st]
-    plot(series, Path(a.out), subtitle)
+    plot(series, Path(a.out))
 
 
 if __name__ == "__main__":
