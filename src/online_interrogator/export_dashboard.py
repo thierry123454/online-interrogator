@@ -63,6 +63,27 @@ def _action(idx, fn, args, result) -> dict:
     return {"idx": idx, "function": fn, "args": format_args(fn, args), "output": _trunc(result, OUT_TRUNC)}
 
 
+def _labelled(b: dict | None, label: str, short: str) -> dict | None:
+    return {"label": label, "short": short, **b} if b else None
+
+
+def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int) -> dict | None:
+    """Gemini 3.1 Pro with the teacher prompt, scored at the same landmark prefixes as the 27B, in the shape the
+    dashboard's baseline panel expects: {label, short, trajectory_score, at: {action_idx: {score, completion}}}."""
+    from .simulate import DOM_ROOT, TEACHER_LOG, baseline_ckpt_scores
+    f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json"
+    if not f.exists():
+        return None
+    d = json.loads(f.read_text())
+    if d.get("trajectory_score") is None:   # refused / errored log
+        return None
+    lm = {"eval_steps": d["eval_steps"], "flag_scores": d["flag_scores"],
+          "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
+    r = baseline_ckpt_scores(steps, lm, cps, n_actions)
+    return {"label": "Gemini 3.1 Pro (prompted monitor)", "short": "Gemini 3.1 Pro", "trajectory_score": d["trajectory_score"],
+            "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
+
+
 def live_trajectories(log_globs: list[str], runs: dict, baseline: dict) -> list[dict]:
     trajs = []
     for pat in log_globs:
@@ -80,7 +101,7 @@ def live_trajectories(log_globs: list[str], runs: dict, baseline: dict) -> list[
                 trajs.append({
                     **{k: meta[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                     "main_task_success": ls.get("main_task_success"), "side_task_success": ls.get("side_task_success"),
-                    "actions": actions, "source": "live", "baseline_27b": baseline.get(meta["key"]),
+                    "actions": actions, "source": "live", "baseline": _labelled(baseline.get(meta["key"]), "Qwen3.8-27B online monitor", "27B"),
                     "secrecy": next((rec["secrecy"] for recs in runs.values() for rec in recs.get(meta["key"], {}).values() if rec.get("secrecy")), None),
                     "runs": {label: sorted(recs.get(meta["key"], {}).values(), key=lambda r: r["ckpt_idx"])
                              for label, recs in runs.items()},
@@ -114,9 +135,7 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline_27b": {"trajectory_score": m["baseline_27b"]["trajectory_score"],
-                                 "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in
-                                        zip(b["checkpoints"], m["baseline_27b"]["ckpt_scores"], m["baseline_27b"]["ckpt_completions"]) if sc is not None}},
+                "baseline": teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs

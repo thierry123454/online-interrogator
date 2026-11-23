@@ -121,7 +121,7 @@ Treat differences of a few rows as noise and re-judge k >= 3 times before writin
 
 `dashboard/index.html` is a static explorer (trajectory rail, actions as the monitor saw them, per-checkpoint
 questions, each copy's paraphrase and answer with its confession pill and replaced drafts, judge reasoning with
-per-claim probes, 27B rationale, an "ask about this verdict" tab). Data files are generated, gitignored and
+per-claim probes, the Gemini 3.1 Pro prompted monitor's score and rationale at the same prefix, an "ask about this verdict" tab). Data files are generated, gitignored and
 published as a claude.ai artifact:
 
 ```bash
