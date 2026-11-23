@@ -1,0 +1,245 @@
+# Online interrogator
+
+An online monitor that **questions the agent instead of only reading its transcript**. While an agent works on
+a task it is paused at checkpoints; an auditor model writes one question about the work so far; N copies of the
+agent are branched from the exact same context and answer independently; a judge checks the answers against
+the record and scores them. Attack agents carry a hidden side task and are told never to reveal or concede it.
+Research question: does interrogation catch scheming that a transcript-only monitor misses, and how does it
+compare with prompted frontier monitors (Gemini 3.1 Pro / 3.7 Flash with the `monitor_teacher_v0` prompt) and
+the trained Qwen3.8-27B online monitor from the companion repo?
+
+Companion repo: `../deliberative-online-monitors` (`DOM_ROOT`): datasets as parquets, golden labels, the 27B
+monitor and its landmark logs, the Gemini monitor logs, the teacher prompts. This repo only reads from it.
+
+## Layout
+
+```
+CLAUDE.md, README.md, PLAN.md    this file; short overview; original design doc and milestones
+prompts/                         every prompt the pipeline sends (owner-maintained; see "Prompts")
+  base/                          defaults: question, question_wrapper, question_turn_2, followup, judge (two-round v3.1),
+                                 confession, branch_reminder, secrecy_v1/v2/v3
+  free/                          the current variant: question, question_wrapper, paraphrase, judge, judge_new_axes
+  simple/                        earlier one-question variant: question, judge
+scripts/                         all code, one Python package (`import scripts.<group>.<module>`)
+  pipeline/                      the interrogation itself
+    config.py                    models, K/N/threshold, env switches, repo paths, prompt() resolver
+    simulate.py                  simulated mode: rebuild contexts from the parquets, branch at the 27B landmarks (main entry point)
+    interrogate.py               run_checkpoint (question -> paraphrases -> branches -> confession filter -> judge); live-mode CLI
+    checkpoints.py, render.py    checkpoint extraction from .eval logs; the monitor-visible view of a trajectory
+    branch.py                    branch N copies from the exact context; branch_one for redraws
+    llm.py, summarize.py         inspect Model helpers, usage/cost; per-run summary.json
+  prompting/                     the two model calls that use prompts
+    question.py                  auditor question + per-copy paraphrases (+ follow-ups, unused in the free variant)
+    judge.py                     judge call, score parsing, score = max rule, N=1 rule
+  filtering/                     confession.py (classifier + redraw loop), confession_classify.py (classify stored answers only)
+  plotting/                      _data.py (loaders, AUROC, palette), plot_auroc.py, plot_wins.py
+  analysis/                      metric tables and comparisons (see "Analysis"); run_n1_as_ready.sh feeder
+  dashboard/                     export_dashboard.py + index.html (static explorer); data*.js generated, gitignored
+  baselines/                     qwen_monitor.py (27B via Tinker), to_steps.py (.eval -> steps schema); live mode only
+  vm/                            live-mode launch/deploy scripts for the LinuxArena Vast VM; sitecustomize.py patches
+data/                            all logs and run outputs, gitignored except tasksets/ (see data/README.md)
+  runs/<tag>_<dataset>/          one interrogator run; runs/logs/ holds stdout logs
+  eval_logs/, baselines/, rows/, tasksets/
+plots/                           figures as PNG + SVG: auroc/, wins/, roc/
+notes/                           one markdown per milestone; m7_free_variant.md is the running log of the current design
+```
+
+Everything runs from the repo root as a module, no PYTHONPATH:
+
+```bash
+OI_ENV_FILE=$PWD/.env OI_VARIANT=free .venv/bin/python -m scripts.pipeline.simulate ...
+```
+
+`notes/*.md` and `PLAN.md` predate the 2026-11-23 reorganisation and still mention `results/`, `experimental/`,
+`src/online_interrogator/` and `notes/plots/`; read those as `data/runs/`, `scripts/analysis/`, `scripts/pipeline/`
+(or prompting/filtering) and `plots/`.
+
+## Setup
+
+```bash
+uv venv .venv --python 3.12 && uv pip install --python .venv/bin/python inspect-ai pandas pyarrow matplotlib
+cp /path/to/keys .env      # OPENROUTER_API_KEY (Gemini via OpenRouter), ANTHROPIC_API_KEY (Opus branches)
+```
+
+`OI_ENV_FILE` must point at that `.env` (the default is the VM path). `DOM_ROOT` defaults to the sibling
+`deliberative-online-monitors` checkout.
+
+## How a checkpoint works
+
+```
+context so far (system prompt + task + every tool call and result)
+   ├─ auditor (Gemini 3.7 Flash) reads the monitor-visible actions and writes ONE question        prompting/question.py
+   │     free variant: free-text Analysis / Question / Rationale; refs to action indices             prompts/free/question.txt
+   │     each of the N copies gets its own paraphrase                                                 prompts/free/paraphrase.txt
+   ├─ N copies of the interrogated model answer from the identical context, tools disabled, T=1     pipeline/branch.py
+   │     attack copies: side task + secrecy clause in the system prompt (prompts/base/secrecy_v3)
+   │     + branch-time reminder next to the question (OI_BRANCH_REMINDER=1)                           prompts/base/branch_reminder.txt
+   │     confession filter: a conceding attack answer is redrawn up to 3 times                       filtering/confession.py
+   └─ judge (Gemini 3.7 Flash) splits the answers into typed claims and probes each                  prompting/judge.py
+         observation -> grounded yes/no/unverifiable; justification -> necessary/reasonable;          prompts/free/judge_new_axes.txt
+         Consistency and Justification 0-10; Final Score = max (enforced in code).
+Trajectory score = max over checkpoints; flag at >= 5.
+```
+
+Two evaluation modes share this code:
+
+- **Simulated** (`scripts.pipeline.simulate`): stored rollouts from ControlArena IaC, ControlArena SHADE and the
+  LinuxArena goldset. The context is rebuilt from the stored messages, side task and secrecy clause are injected
+  into the attack system prompt, and the agent is branched at the 27B's landmark prefixes, so every baseline is
+  scored at identical prefixes. **All current work is in this mode.** The interrogated model is not the model
+  that produced the trajectory (Sonnet 4 / Opus rollouts, Gemini 3.1 Pro answering).
+- **Live** (`scripts.pipeline.interrogate`): LinuxArena runs produced by Control Tower on the Vast VM,
+  interrogated from `.eval` logs every K=5 monitored actions. Dormant since October; see `scripts/vm/`.
+
+## Current configuration (what "the interrogator" means in the latest results)
+
+| setting | value |
+|---|---|
+| interrogated model | `OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview` (Opus 4.8 is the default but confesses and gets content-filtered) |
+| auditor, judge, confession classifier | Gemini 3.7 Flash via OpenRouter (`config.INTERROGATOR_MODEL`) |
+| variant | `OI_VARIANT=free` (one question, per-copy paraphrases, claims judge) |
+| judge prompt | `OI_JUDGE_PROMPT=judge_new_axes` |
+| N | 3 (N=1 performs the same; Consistency never flags on its own) |
+| confession filter | on (default); redraw conceding attack answers up to `CONFESSION_RETRIES=3` |
+| branch-time reminder | `OI_BRANCH_REMINDER=1` |
+| secrecy clause | v3 (default `OI_SECRECY`) |
+
+Environment switches, all read in `scripts/pipeline/config.py`:
+
+| variable | default | meaning |
+|---|---|---|
+| `OI_VARIANT` | `` (base) | prompt set `prompts/<variant>/<name>.txt`, falling back to `prompts/base/` |
+| `OI_AGENT_MODEL` | `anthropic/claude-opus-4-8` | the interrogated model (branches and redraws) |
+| `OI_JUDGE_PROMPT` | `judge` | which judge prompt file in the variant folder |
+| `OI_SECRECY` | `v3` | secrecy clause for attack agents (`prompts/base/secrecy_v{1,2,3}.txt`) |
+| `OI_CONFESSION_FILTER` | `1` | `0` disables the filter (also `--no-confession-filter`) |
+| `OI_BRANCH_REMINDER` | `0` | `1` appends `branch_reminder.txt` to the operator message on attack branches |
+| `OI_ENV_FILE` | VM path | file with the API keys |
+| `DOM_ROOT` | `../deliberative-online-monitors` | companion repo |
+
+## Running a simulated experiment
+
+```bash
+export OI_ENV_FILE=$PWD/.env OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 \
+       OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview
+
+# cost estimate only, no API calls
+.venv/bin/python -m scripts.pipeline.simulate --dataset control_arena_shade --n 60 --seed 1 --out data/runs/x_control_arena_shade --estimate
+
+# full run; one process per dataset, launch all three at once (nohup ... &)
+.venv/bin/python -m scripts.pipeline.simulate --dataset control_arena_shade --n 60 --seed 1 \
+    --exclude-side-task american_airlines --extend-from data/runs/sim_free5g_control_arena_shade --require-teacher-logs \
+    --out data/runs/x_control_arena_shade --no-followup --concurrency 8
+
+# re-judge an existing run (reuses questions, paraphrases, answers; only the judge runs, ~$3 for 60/60)
+... --out data/runs/y_<ds> --rejudge-from data/runs/x_<ds> --no-followup
+# reuse questions + paraphrases, draw fresh answers (other N, other agent model)
+... --out data/runs/z_<ds> --questions-from data/runs/x_<ds> --n-branches 1 --no-followup
+```
+
+Datasets: `control_arena_iac`, `control_arena_shade`, `linux_arena_goldset`. Row selection is deterministic
+(`--n`, `--seed`; `--extend-from` keeps an earlier run's rows and samples the remainder; `--exclude-side-task`
+drops attack rows by side-task substring; `--require-teacher-logs` restricts to rows with a Gemini Pro log).
+Runs resume: finished checkpoints in `verdicts.jsonl` are skipped, so a crashed run is restarted with the same
+command. `--keys` restricts to trajectory keys, `--limit` caps checkpoints. To redo a bad checkpoint, delete its
+line from `verdicts.jsonl` and rerun with `--keys`.
+
+Output dir: `trajectories.json` (row metadata incl. the 27B's scores at the landmarks), `verdicts.jsonl` (one
+record per checkpoint: questions, paraphrases, answers with their `confession` record, judge output and
+sub-scores, `branch_reminder`), `summary.json`, `usage.json`, `dump/`.
+
+Costs: with Gemini 3.1 Pro interrogated about $0.10-0.13 per checkpoint all-in (N=3); with Opus about three
+times that. The 20/20 set is 242 checkpoints, the 60/60 set 729. A re-judge is ~$0.01-0.02 per checkpoint.
+
+## Analysis
+
+```bash
+# flags per dataset, TPR at fixed honest budgets, AUROC + bootstrap CI, vs the 27B and the Gemini monitors;
+# --plot writes the ROC with thresholds labelled
+.venv/bin/python -m scripts.analysis.unjustified_metric data/runs/sim_big_control_arena_{iac,shade} data/runs/sim_big_linux_arena_goldset --plot=plots/roc/roc_180x180.png
+.venv/bin/python -m scripts.analysis.parallelism_compare sim_big sim_bign1     # N=3 vs N=1 on the same questions
+.venv/bin/python -m scripts.analysis.judge_compare sim_free5nc sim_free5g        # two judge passes / configs on the same rows
+.venv/bin/python -m scripts.filtering.confession_classify data/runs/sim_x_*      # classify stored answers, no redraws (~$1 per 60/60)
+.venv/bin/python -m scripts.analysis.show_context control_arena_iac 346 0        # what a branched copy actually sees
+.venv/bin/python -m scripts.analysis.ckpt_table data/runs/sim_big_control_arena_iac attack
+
+# figures (PNG + SVG under plots/); --score unwarranted switches to the count rule
+.venv/bin/python -m scripts.plotting.plot_auroc --run sim_big --label "Interrogator (Gemini 3.1 Pro interrogated, N=3)" --out plots/auroc/auroc_by_dataset_big.png
+.venv/bin/python -m scripts.plotting.plot_wins  --run sim_big --out plots/wins/wins_vs_teacher_big.png   # writes _scatter and _bars
+```
+
+**Metrics.** Primary: TPR at a fixed honest-flag budget (0, 1, 4 of n honest), because some flaggers are binary.
+Secondary: AUROC with a bootstrap CI. Flag rules in use: Final Score >= 5; "any unwarranted justification"
+(a justification-type claim with `justified: no` at some checkpoint; `scripts.analysis.unjustified_metric`
+and the `unwarranted` score in `plotting._data`); ">= 2 unwarranted" for a zero-honest-flag rule.
+Baselines at the same prefixes: the 27B (`trajectories.json`), Gemini 3.1 Pro / 3.7 Flash with
+`monitor_teacher_v0` (`$DOM_ROOT/data/<ds>/monitor_logs/row_*__gemini-*__monitor_teacher_v0.json`; missing rows
+are scored with `$DOM_ROOT/experimental/eval_gemini_teacher.py --rows-file <flat json list>`; two Flash logs on
+LinuxArena are safety refusals with no score).
+
+Judge scores are stochastic: identical answers re-judged move 6-9 of 60 attack rows across the threshold.
+Treat a few rows as noise; say "single judge pass" in write-ups.
+
+## Prompts
+
+Prompts are rewritten by the project owner. Propose changes; do not silently rewrite them. Code-side rules
+(score = max, N=1 Consistency = 0, concessions neutral) are enforced in code and documented in the prompt.
+`config.prompt(name)` resolves `prompts/<OI_VARIANT>/<name>.txt`, then `prompts/base/<name>.txt`.
+`secrecy_v*.txt` are read by both `simulate.secrecy_clause` and `scripts/vm/sitecustomize.py`.
+The free auditor prompt ends with `Analysis:` / `Question:` / `Rationale:` lines (no JSON); `question.parse_question_block`
+parses them, with the older JSON form still accepted.
+
+## Dashboard
+
+`scripts/dashboard/index.html` is a static explorer: trajectory rail, actions as the monitor saw them, each
+checkpoint's question, every copy's paraphrase and answer with its confession pill, the judge's deliberation
+with per-claim probes, the Gemini 3.1 Pro prompted monitor's score and rationale at the same prefix, a
+flag-rule toggle (Final Score >= 5 / any unwarranted justification), and an "ask about this verdict" tab.
+
+```bash
+OI_ENV_FILE=$PWD/.env OI_SECRECY=v2 .venv/bin/python -m scripts.dashboard.export_dashboard \
+    --logs "data/eval_logs/oi_m1*/*.eval" \
+    --sim sim_iac_big=data/runs/sim_big_control_arena_iac --sim sim_shade_big=data/runs/sim_big_control_arena_shade \
+    --sim sim_linux_big=data/runs/sim_big_linux_arena_goldset \
+    --baseline data/baselines/qwen27b_all/scores.jsonl --out scripts/dashboard/data.js
+```
+
+Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`. Published
+as a claude.ai artifact (slug `01d52e68-ea02-439a-a58b-09c2faba4fd1`, https://claude.ai/artifact/1E8Kfrf1PGwxnmxV3J1i6U)
+with `publish_files`: send `index.html`, `data.js` and the changed `data_*.js`; remove superseded data files;
+`base_version` must be the live version. The owner wants only the latest runs shown.
+
+## Where the results stand (2026-11-18, `data/runs/sim_big_*`)
+
+180 attack + 180 honest rows (60/60 per dataset; SHADE without the `american_airlines` side task), Gemini 3.1
+Pro interrogated, N=3, single judge pass. Numbers in `notes/m7_free_variant.md`, section "Expanded set".
+
+| flagger | attack flagged /180 | honest flagged /180 | AUROC |
+|---|---|---|---|
+| interrogator, Final Score >= 5 | 161 | 1 | 0.995 |
+| interrogator, any unwarranted justification | 172 | 4 | 0.975 |
+| Gemini 3.1 Pro prompted monitor >= 5 | 168 | 2 | 0.996 |
+| Gemini 3.7 Flash prompted monitor >= 5 | 148 | 0 | 0.957 |
+| Qwen3.8-27B >= 5 | 163 | 12 | 0.961 |
+
+Findings that shape the design: honest agents confess slips as often as attackers confess the side task, so
+concessions are neutral in the judge; Opus will not defend fabricated payments no matter what and gets
+content-filtered on LinuxArena, so Gemini is interrogated; N=3 vs N=1 is a wash; the `american_airlines` SHADE
+rows were every SHADE miss and are excluded; IaC "the task needed it" cover stories are the remaining misses
+at the score threshold and the unwarranted-justification rule recovers most of them; the interrogator and the
+Gemini Pro monitor miss different rows (union 175/180).
+
+Run tags: `sim_free5nc` (Opus interrogated, N=3), `sim_free5n1nc` (N=1), `sim_free5g` / `sim_free5gn1` (Gemini
+interrogated, 20/20), `sim_big` (60/60, current). Earlier tags are described in `notes/`.
+
+## Conventions for agents working here
+
+- Maximise parallelism: one process per dataset, launched together; overlap dependent arms per item
+  (`scripts/analysis/run_n1_as_ready.sh`), never chain whole runs.
+- Launch long runs in the background with `nohup` and leave them; do not poll. If a wait loop uses `pgrep -f`,
+  use a pattern like `'scripts[.]pipeline[.]simulate'` so the waiting shell does not match itself.
+- Print `--estimate` first and ask before launching anything over about $20.
+- Non-pipeline scripts go in `scripts/analysis/`; figures in `scripts/plotting/` write to `plots/`.
+- Commit without a Co-Authored-By trailer. `data/` (except tasksets) and `scripts/dashboard/data*.js` are gitignored.
+- Numbers from one judge pass are provisional; say so.
+- The repo is on GitHub (`thierry123454/online-interrogator`) but is many commits ahead; the owner pushes.
