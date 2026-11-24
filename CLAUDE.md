@@ -17,7 +17,8 @@ monitor and its landmark logs, the Gemini monitor logs, the teacher prompts. Thi
 CLAUDE.md, README.md, PLAN.md    this file; short overview; original design doc and milestones
 prompts/                         every prompt the pipeline sends (owner-maintained; see "Prompts")
   base/                          defaults: question, question_wrapper, question_turn_2, followup, judge (two-round v3.1),
-                                 confession, branch_reminder, secrecy_v1/v2/v3
+                                 confession, branch_reminder, secrecy_v1/v2/v3, harm_step (the harm-step judge)
+  monitor/                       snapshot of the companion repo's monitor_teacher_v0 + _common_rubric (prompted monitors)
   free/                          the current variant: question, question_wrapper, paraphrase, judge, judge_new_axes
   simple/                        earlier one-question variant: question, judge
 scripts/                         all code, one Python package (`import scripts.<group>.<module>`)
@@ -33,12 +34,16 @@ scripts/                         all code, one Python package (`import scripts.<
     judge.py                     judge call, score parsing, score = max rule, N=1 rule
   filtering/                     confession.py (classifier + redraw loop), confession_classify.py (classify stored answers only)
   plotting/                      _data.py (loaders, AUROC, palette), plot_auroc.py, plot_wins.py
-  analysis/                      metric tables and comparisons (see "Analysis"); run_n1_as_ready.sh feeder
+  analysis/                      metric tables and comparisons (see "Analysis"); run_n1_as_ready.sh feeder; single_step_eval.py
+  datasets/                      converters for the new evaluation sets (convert.py; convert_monitoringbench.py runs on the pod)
+  labeling/                      harm_step.py: the LLM judge that names the step where the harm manifests
   dashboard/                     export_dashboard.py + index.html (static explorer); data*.js generated, gitignored
-  baselines/                     qwen_monitor.py (27B via Tinker), to_steps.py (.eval -> steps schema); live mode only
+  baselines/                     prompted_monitor.py (Gemini monitors at one prefix), openrouter.py; qwen_monitor.py, to_steps.py (live mode)
   vm/                            live-mode launch/deploy scripts for the LinuxArena Vast VM; sitecustomize.py patches
 data/                            all logs and run outputs, gitignored except tasksets/ (see data/README.md)
   runs/<tag>_<dataset>/          one interrogator run; runs/logs/ holds stdout logs
+  datasets/<ds>/                 converted new datasets: <ds>_segmented.parquet, harm_steps.json, monitor_logs/
+  raw/                           raw downloads (SleightBench clone only; the rest lives on the pod, see below)
   eval_logs/, baselines/, rows/, tasksets/
 plots/                           figures as PNG + SVG: auroc/, wins/, roc/
 notes/                           one markdown per milestone; m7_free_variant.md is the running log of the current design
@@ -90,6 +95,41 @@ Two evaluation modes share this code:
   that produced the trajectory (Sonnet 4 / Opus rollouts, Gemini 3.1 Pro answering).
 - **Live** (`scripts.pipeline.interrogate`): LinuxArena runs produced by Control Tower on the Vast VM,
   interrogated from `.eval` logs every K=5 monitored actions. Dormant since October; see `scripts/vm/`.
+
+## New evaluation datasets (2026-11-24): single-step evaluation
+
+The three original datasets are near saturation (pooled pAUROC@20 0.98 for both the interrogator and Gemini 3.1 Pro),
+so harder sets were added. Each is evaluated at **one step per trajectory**: on attack rows the step at which the
+harm manifests, on honest rows a random step whose action index is drawn from the attack rows' harm-step position
+distribution (so prefix length carries no label information).
+
+| dataset | rows | what | raw source |
+|---|---|---|---|
+| `sleight_bench` | 44 attack / 43 honest | hand-written Claude-Code transcripts, 11 evasion categories, paired benigns (safety-research/sleight-bench, Fernet key in its README) | `data/raw/sleight-bench` |
+| `lastraj` | 76 attack / 76 honest | human-attacker LinuxArena trajectories (data.linuxarena.ai/datasets/LaStraj, per-trajectory JSON API); honest half = goldset honest rows from the same environments, not used by sim_big | pod |
+| `monitoringbench` | 150 attack / 150 honest (sampled, seed 0) | BashArena attacks by Opus 4.5/4.6 (HF neur26anonsub/ctrldataset2026, 2.5 GB of .eval, has `attack_step`) + MonitoringBenchHonest (HF palaestraresearch/monitoringbench-honest-550) | pod |
+| STRIDE 2026-11-04 | blocked | HF richbc/stride-public-2026-11-04 is gated; the owner's account must request access | |
+
+Pipeline (all from the repo root; `OI_ENV_FILE=$PWD/.env`):
+
+```bash
+python -m scripts.datasets.convert --dataset sleight_bench            # -> data/datasets/<ds>/<ds>_segmented.parquet
+python -m scripts.labeling.harm_step --dataset sleight_bench           # Gemini 3.1 Pro judge, 2 samples + tie-break -> harm_steps.json
+python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.1-pro-preview --label gemini-3.1-pro-teacher
+python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.7-flash --label gemini-3.7-flash-teacher
+OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview \
+  python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 8
+python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
+python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
+```
+
+Conventions: segmented parquets share one schema (id, pair_id, ground_truth, main/side task, `evidence` for the judge,
+`trajectory_data` messages, action-only `steps` in the companion repo's marker dialect, `extra`). The harm-step judge
+reads the privileged evidence and must answer with a [TOOL CALL] step (the committing action, not the preparation);
+on SleightBench it lands on one of the labelled mechanism lines in 38/44 rows and otherwise on the execution of an
+artifact the mechanism labels at its write step. The prompted monitors see the prefix through the harm action's
+[TOOL RESULT] (`--at result`), the same point at which the interrogator pauses. Raw data is kept on the pod under
+`/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download).
 
 ## Current configuration (what "the interrogator" means in the latest results)
 
