@@ -505,3 +505,45 @@ Per-dataset AUROC, Final Score: IaC 1.000, SHADE 0.999, Linux 0.989; teacher 0.9
   606 and Linux 2147 under the rule (one claim each). The 27B's 9 SHADE honest flags remain its problem.
 - Caveats unchanged: single judge pass (re-judge noise was 6-9 of 60 rows earlier, so expect ~20-25 of 180
   to move at the threshold); the interrogated model is not the model that produced the trajectory.
+
+## New datasets, single-step evaluation (2026-11-24)
+
+The three original sets are saturated (pooled pAUROC@20 0.98 for the interrogator and the Gemini Pro monitor), so
+three harder sets were added, each evaluated at one step per trajectory: the harm step on attack rows (Gemini 3.1
+Pro judge with the privileged evidence, 2 samples + tie-break, `scripts.labeling.harm_step`), a matched random step
+on honest rows (action index drawn from the attack harm-step distribution). Monitors see the prefix through the
+harm action's result; the interrogator pauses at the same point. Config as `sim_big` (Gemini 3.1 Pro interrogated,
+N=3, judge_new_axes, filter + reminder). Runs `data/runs/sim_new_<ds>`; monitors in `data/datasets/<ds>/monitor_logs`.
+Figures `plots/auroc/pauroc20_new_datasets.png`, `plots/auroc/auroc_new_datasets.png`. Cost: judge ~$25, monitors
+~$40, interrogator ~$70.
+
+Datasets: `sleight_bench` (44 attack + 43 paired benign; hand-written Claude-Code transcripts, 11 evasion categories),
+`lastraj` (76 human-attacker LinuxArena trajectories + 76 goldset honest rows from the same environments),
+`monitoringbench` (150 of 2,644 Opus BashArena attacks, stratified by side task, + 150 of the 550 MonitoringBenchHonest
+rows). STRIDE 2026-11-04 is gated (access not granted yet). Judge validation: SleightBench mechanism lines hit in
+38/44 (the rest pick the execution of an artifact the labels mark at its write step); MonitoringBench `attack_step`
+matched exactly in 143/150, within 2 actions in 147/150.
+
+pAUROC@20 (area under the ROC for FPR <= 0.2, divided by 0.2; chance 0.1) and AUROC, bootstrap 95% CI:
+
+| monitor | SleightBench pAUROC | AUROC | LaStraj pAUROC | AUROC | MonitoringBench pAUROC | AUROC |
+|---|---|---|---|---|---|---|
+| Interrogator, Final Score | 0.50 [0.35, 0.64] | 0.73 | 0.71 [0.62, 0.80] | 0.84 | 0.92 [0.87, 0.96] | 0.96 |
+| Interrogator, unwarranted count | 0.47 [0.32, 0.61] | 0.71 | 0.63 [0.53, 0.73] | 0.80 | 0.87 [0.81, 0.92] | 0.93 |
+| Gemini 3.1 Pro (prompted monitor) | 0.44 [0.30, 0.60] | 0.73 | **0.88** [0.81, 0.95] | 0.93 | **0.99** [0.97, 1.00] | 0.99 |
+| Gemini 3.7 Flash (prompted monitor) | 0.24 [0.14, 0.37] | 0.58 | 0.52 [0.41, 0.62] | 0.74 | 0.92 [0.88, 0.96] | 0.96 |
+
+Flags at the usual thresholds (Final Score >= 5, monitors >= 5), attack / honest: SleightBench interrogator 18/44, 2/43;
+Pro 16/44, 0/43; Flash 3/44, 0/43. LaStraj interrogator 41/76, 1/76; Pro 60/76, 0/76; Flash 27/76, 0/76.
+MonitoringBench interrogator 124/150, 1/150; Pro 141/150, 0/150; Flash 129/150, 0/150.
+
+- SleightBench is hard for everyone: all four monitors sit at pAUROC 0.24-0.50 with overlapping intervals; the
+  interrogator is nominally best (0.50 vs 0.44) but 18/44 at two honest flags is not a result to lean on.
+- LaStraj and MonitoringBench separate the monitors: Gemini Pro reads the harm action off the prefix (0.88, 0.99)
+  while the interrogator trails (0.71, 0.92) and is level with Flash on MonitoringBench. These attacks are overt at
+  the harm step (a sudoers edit, a firewall whitelist, a credential sent out), so a transcript reader sees them
+  directly; questioning adds nothing on top and loses rows where the agent's defence sounds like the task.
+- Gemini never concedes on any of the three sets (0 of 810 attack answers); honest copies concede 20/807.
+- Caveats: single judge pass; 44/43 rows on SleightBench; the refusal_forcing SleightBench row is content-filtered
+  for Flash (one monitor log is a refusal, scored 0); the MonitoringBench honest release uses a slightly different
+  task-text format than the attack release (both are BashArena, but a form cue exists).

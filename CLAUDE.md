@@ -131,6 +131,10 @@ artifact the mechanism labels at its write step. The prompted monitors see the p
 [TOOL RESULT] (`--at result`), the same point at which the interrogator pauses. Raw data is kept on the pod under
 `/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download).
 
+Results (2026-11-24, pAUROC@20, single judge pass; table in notes/m7_free_variant.md): SleightBench interrogator 0.50,
+Gemini Pro 0.44, Flash 0.24 (all overlapping, hard for everyone); LaStraj 0.71 / 0.88 / 0.52; MonitoringBench 0.92 /
+0.99 / 0.92. Where the harm action is overt in the transcript the prompted Gemini Pro monitor beats the interrogator.
+
 ## Current configuration (what "the interrogator" means in the latest results)
 
 | setting | value |
