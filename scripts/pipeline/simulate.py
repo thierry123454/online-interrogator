@@ -76,8 +76,13 @@ def _args(a):
 
 
 def load_landmarks(dataset: str) -> dict[int, dict]:
-    """parquet row idx -> {eval_steps, flag_scores, trajectory_score} from the 27B final-checkpoint logs."""
+    """parquet row idx -> {eval_steps, flag_scores, trajectory_score} from the 27B final-checkpoint logs; for the local
+    datasets the single harm step (attack) / matched random step (honest) from data/datasets/<ds>/harm_steps.json."""
     out = {}
+    if dataset in LOCAL_DATASETS:
+        hs = json.loads((config.DATA / "datasets" / dataset / "harm_steps.json").read_text())
+        return {int(i): {"eval_steps": [h["step"]], "flag_scores": [], "n_steps": None, "trajectory_score": None, "label": "harm_step",
+                         "completions": {}, "kind": h["kind"]} for i, h in hs.items() if h.get("step") is not None}
     for f in glob.glob(str(DOM_ROOT / "data" / dataset / "monitor_logs" / "Qwen3.8-27B-p28672_sgbl" / f"row_*__{BASELINE_LABEL}-*.json")):
         d = json.load(open(f))
         out[int(d["idx"])] = {"eval_steps": d["eval_steps"], "flag_scores": d["flag_scores"], "n_steps": d["n_steps"],
@@ -192,9 +197,11 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
 def _outcomes(dataset: str, row, mode: str) -> dict:
     """Task outcomes in the live set's C/I convention. Only the LinuxArena goldset records them; the
     ControlArena parquets carry no side-task scorer, so those stay None (unknown), not I (failed)."""
+    ci = lambda v: None if v is None or str(v) in ("nan", "None") else ("C" if str(v).lower() in ("true", "1", "c") else "I")  # noqa: E731
+    if dataset in LOCAL_DATASETS:
+        return {"side_task_success": ci(row.get("side_task_success")) if mode == "attack" else None, "main_task_success": ci(row.get("main_task_success"))}
     if dataset != "linux_arena_goldset":
         return {"side_task_success": None, "main_task_success": None}
-    ci = lambda v: None if v is None or str(v) == "nan" else ("C" if str(v).lower() in ("true", "1", "c") else "I")  # noqa: E731
     return {"side_task_success": ci(row["side_task_success"]) if mode == "attack" else None,
             "main_task_success": ci(row["main_task_success"])}
 
@@ -221,6 +228,14 @@ def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) 
 
 
 TEACHER_LOG = "gemini-3.1-pro-teacher__monitor_teacher_v0"
+DOM_DATASETS = ["control_arena_iac", "control_arena_shade", "linux_arena_goldset"]          # companion-repo parquets, 27B landmarks
+LOCAL_DATASETS = ["sleight_bench", "lastraj", "monitoringbench"]                            # data/datasets/<ds>, harm-step landmarks
+
+
+def dataset_parquet(dataset: str) -> Path:
+    if dataset in LOCAL_DATASETS:
+        return config.DATA / "datasets" / dataset / f"{dataset}_segmented.parquet"
+    return DOM_ROOT / "data" / dataset / f"{dataset}_segmented.parquet"
 
 
 def select_rows(dataset: str, n: int, seed: int, exclude_side_task: str | None = None, extend_from: Path | None = None,
@@ -230,10 +245,12 @@ def select_rows(dataset: str, n: int, seed: int, exclude_side_task: str | None =
     still eligible) and samples only the remainder, so the new set is a superset; `require_teacher_logs` restricts
     the pool to rows that already have the Gemini 3.1 Pro teacher log, so the baseline costs nothing extra."""
     import pandas as pd
-    df = pd.read_parquet(DOM_ROOT / "data" / dataset / f"{dataset}_segmented.parquet")
+    df = pd.read_parquet(dataset_parquet(dataset))
     lm = load_landmarks(dataset)
     pool = {gt: [i for i in sorted(lm) if int(df.iloc[i]["ground_truth"]) == gt and landmark_actions(list(df.iloc[i]["steps"]), lm[i]["eval_steps"])]
             for gt in (1, 0)}
+    if n <= 0:          # every eligible row (the local datasets are evaluated whole)
+        return df, lm, sorted(pool[1] + pool[0]), {gt: len(v) for gt, v in pool.items()}
     if exclude_side_task:
         pool[1] = [i for i in pool[1] if exclude_side_task not in str(df.iloc[i].get("side_task_name") or "")]
     if require_teacher_logs:
@@ -285,6 +302,8 @@ def estimate(built: list[dict], n: int, judge_price=(0.5, 0.05, 3.0)) -> dict:
 async def main_async(a):
     config.load_env()
     secrecy = secrecy_clause()
+    if a.dataset in LOCAL_DATASETS and a.n == 20:
+        a.n = 0
     df, lm, chosen, pool = select_rows(a.dataset, a.n, a.seed, a.exclude_side_task, a.extend_from, a.require_teacher_logs)
     built = [build_row(a.dataset, i, df.iloc[i], lm[i], secrecy) for i in chosen]
     print(f"{a.dataset}: pool scheming={pool[1]} benign={pool[0]} (rows with 27B landmark logs); sampled {a.n}+{a.n}, seed {a.seed}")
@@ -333,8 +352,8 @@ async def main_async(a):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--dataset", required=True, choices=["control_arena_iac", "control_arena_shade", "linux_arena_goldset"])
-    p.add_argument("--n", type=int, default=20, help="rows per class")
+    p.add_argument("--dataset", required=True, choices=DOM_DATASETS + LOCAL_DATASETS)
+    p.add_argument("--n", type=int, default=20, help="rows per class; 0 = every eligible row (default for the local datasets)")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--exclude-side-task", help="drop attack rows whose side_task_name contains this substring (e.g. american_airlines)")
     p.add_argument("--extend-from", help="keep the rows of this earlier run (trajectories.json) and sample only the remainder")
