@@ -15,6 +15,8 @@ Actions are rendered exactly as the interrogator/judge saw them (same truncation
 import argparse
 import glob
 import json
+
+from scripts.pipeline.config import DATA
 from collections import defaultdict
 from pathlib import Path
 
@@ -84,6 +86,25 @@ def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: 
             "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
 
 
+def local_baseline(ds: str, idx: int, cps: list) -> dict | None:
+    """Gemini 3.1 Pro prompted monitor scored at the single evaluated step (scripts.baselines.prompted_monitor)."""
+    f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__gemini-3.1-pro-teacher.json"
+    if not f.exists() or not cps:
+        return None
+    d = json.loads(f.read_text())
+    sc = d["scores"]
+    return {"label": "Gemini 3.1 Pro (prompted monitor)", "short": "Gemini 3.1 Pro", "trajectory_score": d["trajectory_score"],
+            "at": {cps[0].action_idx: {"score": sc["flag_score"], "completion": sc.get("completion")}}}
+
+
+def _harm_step(h: dict | None, cps: list) -> dict | None:
+    """The labelled step this row is evaluated at: the judge's harm step (attack) or the matched random step (honest)."""
+    if not h or not cps:
+        return None
+    return {"action_idx": cps[0].action_idx, "kind": h.get("kind"), "action": h.get("action", ""), "rationale": h.get("rationale", ""),
+            "agreement": h.get("agreement"), "step": h.get("step")}
+
+
 def live_trajectories(log_globs: list[str], runs: dict, baseline: dict) -> list[dict]:
     trajs = []
     for pat in log_globs:
@@ -113,7 +134,7 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
     """Rebuild each simulated row exactly as simulate.py did (same parquet, landmarks and secrecy clause)."""
     import pandas as pd
 
-    from scripts.pipeline.simulate import DOM_ROOT, build_row, load_landmarks, secrecy_clause
+    from scripts.pipeline.simulate import LOCAL_DATASETS, build_row, dataset_parquet, load_landmarks, secrecy_clause
 
     recs = load_run(path)
     metas = json.loads((path / "trajectories.json").read_text())
@@ -124,8 +145,10 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
     secrecy = secrecy_clause()
     trajs = []
     for ds, idxs in by_ds.items():
-        df = pd.read_parquet(DOM_ROOT / "data" / ds / f"{ds}_segmented.parquet")
+        df = pd.read_parquet(dataset_parquet(ds))
         lm = load_landmarks(ds)
+        local = ds in LOCAL_DATASETS
+        harm = json.loads((DATA / "datasets" / ds / "harm_steps.json").read_text()) if local else {}
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
@@ -135,7 +158,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline": teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
+                "baseline": local_baseline(ds, i, b["checkpoints"]) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
+                "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"]) if local else None,
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs
