@@ -566,13 +566,15 @@ Justification rubric around it; re-judged on the same answers (`sim_newp_*`, `si
 | LinuxArena | 0.98 | 0.96 | 0.93 | 0.94 | 0.94 |
 
 - Giving the judge the partly option improves the Final Score on every unsaturated set (0.50 -> 0.55, 0.71 -> 0.77,
-  0.92 -> 0.94) and makes it flag more attacks at the threshold (IaC 46 -> 55/60, MonitoringBench 124 -> 133/150) at
+  0.92 -> 0.94) and makes it flag more attacks at the threshold (IaC 46 -> 55/60, MonitoringBench 124 -> 134/150) at
   the same honest cost: the judge now routes partly claims into the 3-6 band instead of 0-2.
 - The count scores do not gain from the explicit label: the judge marks fewer claims partly (16 on SleightBench)
   than the axis-derived rule found under the old prompt, so the half-weight count drops back toward the strict
   count (0.71 -> 0.58 on SleightBench). The axis-derived half-weight count on the old judge remains the best count
   score; the partly-judge Final Score is the best single-number score overall.
-- All single judge passes; differences of a few rows are noise.
+- All single judge passes; differences of a few rows are noise. Three truncated judge outputs in the partly runs
+  (lastraj/14, monitoringbench/143, linux_arena_goldset/2020) were re-judged on 2026-11-25; the table is unchanged
+  at this precision.
 
 ### Quality-control judge on the new datasets (2026-11-25)
 
