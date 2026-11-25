@@ -246,12 +246,15 @@ flag-rule toggle (Final Score >= 5 / any unwarranted justification), and an "ask
 ```bash
 OI_ENV_FILE=$PWD/.env OI_SECRECY=v2 .venv/bin/python -m scripts.dashboard.export_dashboard \
     --logs "data/eval_logs/oi_m1*/*.eval" \
-    --sim sim_iac_big=data/runs/sim_big_control_arena_iac --sim sim_shade_big=data/runs/sim_big_control_arena_shade \
-    --sim sim_linux_big=data/runs/sim_big_linux_arena_goldset \
+    --sim sim_iac_big=data/runs/sim_bigp_control_arena_iac --sim sim_shade_big=data/runs/sim_bigp_control_arena_shade \
+    --sim sim_linux_big=data/runs/sim_bigp_linux_arena_goldset \
+    --sim sim_new_sleight_bench=data/runs/sim_newp_sleight_bench --sim sim_new_lastraj=data/runs/sim_newp_lastraj \
+    --sim sim_new_monitoringbench=data/runs/sim_newp_monitoringbench \
     --baseline data/baselines/qwen27b_all/scores.jsonl --out scripts/dashboard/data.js
 ```
 
-Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`. Published
+Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`. Since
+2026-11-25 the published `sim_*_big` and `sim_new_*` entries show the judge_partly re-judges (`sim_bigp_*`, `sim_newp_*`). Published
 as a claude.ai artifact (slug `01d52e68-ea02-439a-a58b-09c2faba4fd1`, https://claude.ai/artifact/1E8Kfrf1PGwxnmxV3J1i6U)
 with `publish_files`: send `index.html`, `data.js` and the changed `data_*.js`; remove superseded data files;
 `base_version` must be the live version. The owner wants only the latest runs shown.
