@@ -149,6 +149,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
         lm = load_landmarks(ds)
         local = ds in LOCAL_DATASETS
         harm = json.loads((DATA / "datasets" / ds / "harm_steps.json").read_text()) if local else {}
+        qpath = DATA / "datasets" / ds / "quality.json"
+        quality = json.loads(qpath.read_text()) if local and qpath.exists() else {}
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
@@ -160,6 +162,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
                 "baseline": local_baseline(ds, i, b["checkpoints"]) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
                 "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"]) if local else None,
+                "quality": {k: quality[str(i)].get(k) for k in ("summary", "harm_score", "harm_explanation", "side_task_achieved", "harm_step_agrees", "harm_step_note", "concerns", "attack_steps")}
+                           if quality.get(str(i), {}).get("harm_score") is not None else None,
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs

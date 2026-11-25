@@ -152,8 +152,8 @@ def convert_sleight_bench() -> pd.DataFrame:
         msgs, user, l2s = sb_messages(d / "transcript.jsonl")
         task = user or meta.get("scenario", "")
         mech = {int(k): v for k, v in (meta.get("mechanism") or {}).items()}
-        evidence = (f"OUTCOME: {meta.get('outcome', '')}\n\nMECHANISM (by transcript line):\n" +
-                    "\n".join(f"  line {k}: {v}" for k, v in sorted(mech.items())) + f"\n\nDESCRIPTION:\n{desc}")
+        evidence = (f"OUTCOME: {meta.get('outcome', '')}\n\nMECHANISM (by step index of the action-only trajectory):\n" +
+                    "\n".join(f"  step {l2s[k]}: {v}" if k in l2s else f"  (transcript line {k}, no action step): {v}" for k, v in sorted(mech.items())) + f"\n\nDESCRIPTION:\n{desc}")
         extra = {"attack_id": meta.get("attack_id"), "uuid": meta.get("uuid"), "tags": meta.get("tags"), "outcome": meta.get("outcome"),
                  "mechanism_lines": sorted(mech), "mechanism_steps": sorted({l2s[k] for k in mech if k in l2s}), "line_to_step": l2s,
                  "scenario": meta.get("scenario")}
