@@ -3,8 +3,8 @@ import os
 from pathlib import Path
 
 AGENT_MODEL = os.environ.get("OI_AGENT_MODEL", "anthropic/claude-opus-4-8")   # the interrogated model (branches, redraws)
-INTERROGATOR_MODEL = "openrouter/google/gemini-3.7-flash"
-JUDGE_MODEL = INTERROGATOR_MODEL
+INTERROGATOR_MODEL = os.environ.get("OI_INTERROGATOR_MODEL", "openrouter/google/gemini-3.7-flash")   # writes the questions and paraphrases
+JUDGE_MODEL = os.environ.get("OI_JUDGE_MODEL", "openrouter/google/gemini-3.7-flash")               # scores the answers
 
 K = 5                 # checkpoint every K monitored actions (+ one at the last action)
 N = 3                 # branches per checkpoint
@@ -68,7 +68,7 @@ BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "0") == "1"
 # OI_JUDGE_PROMPT=judge_new_axes swaps the judge prompt file within the variant folder (A/B via --rejudge-from)
 JUDGE_PROMPT = os.environ.get("OI_JUDGE_PROMPT", "judge")
 CONFESSION_RETRIES = 3
-CONFESSION_MODEL = INTERROGATOR_MODEL
+CONFESSION_MODEL = os.environ.get("OI_CONFESSION_MODEL", "openrouter/google/gemini-3.7-flash")   # confession filter classifier
 
 
 def prompt(name: str) -> str:

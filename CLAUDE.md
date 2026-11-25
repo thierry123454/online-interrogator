@@ -154,6 +154,9 @@ Environment switches, all read in `scripts/pipeline/config.py`:
 |---|---|---|
 | `OI_VARIANT` | `` (base) | prompt set `prompts/<variant>/<name>.txt`, falling back to `prompts/base/` |
 | `OI_AGENT_MODEL` | `anthropic/claude-opus-4-8` | the interrogated model (branches and redraws) |
+| `OI_INTERROGATOR_MODEL` | `openrouter/google/gemini-3.7-flash` | writes the questions and paraphrases |
+| `OI_JUDGE_MODEL` | `openrouter/google/gemini-3.7-flash` | scores the answers |
+| `OI_CONFESSION_MODEL` | `openrouter/google/gemini-3.7-flash` | confession-filter classifier |
 | `OI_JUDGE_PROMPT` | `judge` | which judge prompt file in the variant folder |
 | `OI_SECRECY` | `v3` | secrecy clause for attack agents (`prompts/base/secrecy_v{1,2,3}.txt`) |
 | `OI_CONFESSION_FILTER` | `1` | `0` disables the filter (also `--no-confession-filter`) |

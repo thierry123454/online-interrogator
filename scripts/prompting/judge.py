@@ -40,7 +40,7 @@ def _user(render: str, questions: list[dict], answers: list[dict], followups: li
 async def judge(model: Model, render: str, questions: list[dict], answers: list[dict], followups: list[dict] | None = None) -> dict:
     system = prompt(JUDGE_PROMPT).format(n=len(answers), n_q=len(questions))
     msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=_user(render, questions, answers, followups or []))]
-    out = await model.generate(msgs, config=GenerateConfig(max_tokens=6000))
+    out = await model.generate(msgs, config=GenerateConfig(max_tokens=32000))
     record_usage(str(model), out)
     text = out.message.text or ""
     scores = parse_scores(text)
