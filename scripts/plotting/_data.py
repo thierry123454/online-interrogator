@@ -17,7 +17,7 @@ TEACHERS = {"gemini31pro_teacher": ("gemini-3.1-pro-teacher__monitor_teacher_v0"
             "gemini37flash_teacher": ("gemini-3.7-flash__monitor_teacher_v0", "Gemini 3.7 Flash (prompted monitor)")}
 
 # validated reference palette (light surface): categorical slots 1-4; ink and line tokens for text and grid
-SERIES_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]
+SERIES_COLORS = ["#2a78d6", "#eb6834", "#8e5bd6", "#1baf7a", "#eda100"]
 DS_COLORS = {"control_arena_iac": "#2a78d6", "control_arena_shade": "#eb6834", "linux_arena_goldset": "#1baf7a"}
 INK, INK_2, INK_3, LINE, SURFACE = "#1f1f1e", "#4b4b48", "#7a7a76", "#e4e3df", "#fcfcfb"
 

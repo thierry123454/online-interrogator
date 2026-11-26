@@ -121,6 +121,8 @@ OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MOD
   python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 8
 python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
+# several runs side by side (Final Score only): --run sim_newp --run sim_prof --run sim_pro --label ... (one per run)
+# Pro question writer: OI_INTERROGATOR_MODEL=openrouter/google/gemini-3.1-pro-preview (judge: OI_JUDGE_MODEL); see notes/m7_free_variant.md
 ```
 
 Conventions: segmented parquets share one schema (id, pair_id, ground_truth, main/side task, `evidence` for the judge,

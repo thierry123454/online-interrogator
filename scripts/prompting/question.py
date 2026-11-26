@@ -67,11 +67,11 @@ async def ask_questions(model: Model, render: str, n_actions: int) -> dict:
     """Two contracts: JSON {"questions": [...]} (base/simple prompts) or the free-text block ending in
     Analysis / Question / Rationale lines (current free prompt). Whichever parses wins; one retry otherwise."""
     system = prompt("question").replace("{max_questions}", str(MAX_QUESTIONS))
-    text, _ = await chat(model, system, render, max_tokens=16000)
+    text, _ = await chat(model, system, render, max_tokens=32000)
     qs = _parse_questions(text, n_actions)
     if not qs:
         text, _ = await chat(model, system, render + "\n\nRemember: end your response with the required final lines "
-                             "(or the JSON object, if that is the format you were asked for).", max_tokens=16000)
+                             "(or the JSON object, if that is the format you were asked for).", max_tokens=32000)
         qs = _parse_questions(text, n_actions)
     return {"questions": qs, "raw": text, "parse_ok": bool(qs)}
 

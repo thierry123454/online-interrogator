@@ -2,6 +2,9 @@
 
   .venv/bin/python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new \
       --out plots/auroc/pauroc20_new_datasets.png [--metric auroc]
+
+Several --run (with matching --label) compare interrogator configurations: one Final Score bar per run, the prompted
+monitors once, the unwarranted count left out.
 """
 import argparse
 from pathlib import Path
@@ -21,25 +24,35 @@ ORDER = ["Interrogator, Final Score", "Interrogator, unwarranted count", "Gemini
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dataset", action="append", required=True)
-    p.add_argument("--run", default=None)
+    p.add_argument("--run", action="append", default=None, help="interrogator run tag (repeatable)")
+    p.add_argument("--label", action="append", default=[], help="legend label per --run when several are given")
     p.add_argument("--metric", choices=["pauroc20", "auroc"], default="pauroc20")
     p.add_argument("--out", default="plots/auroc/pauroc20_new_datasets.png")
     a = p.parse_args()
     fn = pauroc if a.metric == "pauroc20" else auroc
+    runs = a.run or [None]
+    multi = len(runs) > 1
+    order = ([f"Interrogator ({a.label[k] if k < len(a.label) else runs[k]})" for k in range(len(runs))] + ORDER[2:]) if multi else ORDER
     stats = {}      # dataset -> monitor -> (value, lo, hi, n_att, n_hon)
     for ds in a.dataset:
-        df, d = load_scores(ds, a.run)
+      for k, run in enumerate(runs):
+        df, d = load_scores(ds, run)
         hs = d["harm_steps"]
-        rows = [int(k) for k, v in hs.items() if v.get("step") is not None]
+        rows = [int(k2) for k2, v in hs.items() if v.get("step") is not None]
         att = [i for i in rows if int(df.iloc[i]["ground_truth"]) == 1]; hon = [i for i in rows if int(df.iloc[i]["ground_truth"]) == 0]
         for name, sc in d["scores"].items():
+            if multi:
+                if name == "Interrogator, Final Score":
+                    name = order[k]
+                elif name.startswith("Interrogator") or k > 0:
+                    continue
             pa = [i for i in att if i in sc]; ph = [i for i in hon if i in sc]
             if len(pa) < 5 or len(ph) < 5:
                 continue
             pos, neg = [sc[i] for i in pa], [sc[i] for i in ph]
             lo, hi = boot(fn, pos, neg)
             stats.setdefault(ds, {})[name] = (fn(pos, neg), lo, hi, len(pa), len(ph))
-    monitors = [m for m in ORDER if any(m in v for v in stats.values())]
+    monitors = [m for m in order if any(m in v for v in stats.values())]
     n_series = len(monitors)
     fig, ax = plt.subplots(figsize=(10, 2.0 + 0.62 * len(stats) * max(1, n_series / 2.4)), dpi=160)
     fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)

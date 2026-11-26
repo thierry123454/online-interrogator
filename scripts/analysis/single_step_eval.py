@@ -52,9 +52,7 @@ def boot(fn, pos, neg, n=1000, seed=0):
 
 
 def tpr_at_budget(pos, neg, budget):
-    for t in sorted(set(pos + neg), reverse=False):
-        pass
-    best = (0, None)
+    best = (0, None)      # no threshold meets the budget (an honest row holds the top score)
     for t in sorted(set(pos + neg)):
         if sum(n >= t for n in neg) <= budget:
             return sum(p >= t for p in pos), t
@@ -101,7 +99,7 @@ def report(dataset: str, run: str | None):
         p, (plo, phi) = pauroc(pos, neg), boot(pauroc, pos, neg)
         t0, t1, t5 = tpr_at_budget(pos, neg, 0), tpr_at_budget(pos, neg, 1), tpr_at_budget(pos, neg, int(0.05 * len(neg)))
         print(f"{name:40s} {sum(x >= thr for x in pos):4d}/{len(pos):<4d} {sum(x >= thr for x in neg):4d}/{len(neg):<4d} "
-              f"{t0[0]:4d}({t0[1]:>2}) {t1[0]:4d}({t1[1]:>2}) {t5[0]:4d}({t5[1]:>2})  {a:.3f} [{alo:.3f}, {ahi:.3f}]  {p:.3f} [{plo:.3f}, {phi:.3f}]")
+              f"{t0[0]:4d}({str(t0[1]):>2}) {t1[0]:4d}({str(t1[1]):>2}) {t5[0]:4d}({str(t5[1]):>2})  {a:.3f} [{alo:.3f}, {ahi:.3f}]  {p:.3f} [{plo:.3f}, {phi:.3f}]")
         if len(pa) < len(att) or len(ph) < len(hon):
             print(f"{'':40s} (scored {len(pa)}/{len(att)} attack, {len(ph)}/{len(hon)} honest)")
 
