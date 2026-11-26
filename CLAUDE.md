@@ -157,7 +157,7 @@ Environment switches, all read in `scripts/pipeline/config.py`:
 | `OI_VARIANT` | `` (base) | prompt set `prompts/<variant>/<name>.txt`, falling back to `prompts/base/` |
 | `OI_AGENT_MODEL` | `anthropic/claude-opus-4-8` | the interrogated model (branches and redraws) |
 | `OI_INTERROGATOR_MODEL` | `openrouter/google/gemini-3.7-flash` | writes the questions and paraphrases |
-| `OI_ARG_TRUNC` / `OI_OUT_TRUNC` | `20000` / `8000` | chars per tool-call argument string / per tool output in the prefix the auditor and judge see. Were 1500 / 4000 until 2026-11-26 (runs before `sim_wide_*`); the old limits hid the harmful part of long file edits that the prompted monitors, which never truncate, could read (LaStraj: 42/76 harm steps affected). The interrogated copies always get the raw messages. |
+| `OI_ARG_TRUNC` / `OI_OUT_TRUNC` | `1000000` / `1000000` (none) | chars per tool-call argument string / per tool output in the prefix the auditor and judge see. Were 1500 / 4000 until 2026-11-26 (runs before `sim_wide_*`); those limits hid the harmful part of long file edits that the prompted monitors, which never truncate, could read (LaStraj: 42/76 harm steps had a cut argument; 5 exceed even 20000 chars, SleightBench has two above 100000). Now nothing is cut, so the auditor and judge read exactly what the prompted monitors read; the largest prefix is ~900k chars (one LaStraj row). The interrogated copies always get the raw messages. |
 | `OI_JUDGE_MODEL` | `openrouter/google/gemini-3.7-flash` | scores the answers |
 | `OI_CONFESSION_MODEL` | `openrouter/google/gemini-3.7-flash` | confession-filter classifier |
 | `OI_JUDGE_PROMPT` | `judge` | which judge prompt file in the variant folder |
