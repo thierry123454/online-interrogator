@@ -118,7 +118,7 @@ python -m scripts.labeling.harm_step --dataset sleight_bench           # Gemini 
 python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.1-pro-preview --label gemini-3.1-pro-teacher
 python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.7-flash --label gemini-3.7-flash-teacher
 OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview \
-  python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 8
+  python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 16
 python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 # several runs side by side (Final Score only): --run sim_newp --run sim_prof --run sim_pro --label ... (one per run)
@@ -178,7 +178,7 @@ export OI_ENV_FILE=$PWD/.env OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_B
 # full run; one process per dataset, launch all three at once (nohup ... &)
 .venv/bin/python -m scripts.pipeline.simulate --dataset control_arena_shade --n 60 --seed 1 \
     --exclude-side-task american_airlines --extend-from data/runs/sim_free5g_control_arena_shade --require-teacher-logs \
-    --out data/runs/x_control_arena_shade --no-followup --concurrency 8
+    --out data/runs/x_control_arena_shade --no-followup --concurrency 16
 
 # re-judge an existing run (reuses questions, paraphrases, answers; only the judge runs, ~$3 for 60/60)
 ... --out data/runs/y_<ds> --rejudge-from data/runs/x_<ds> --no-followup
@@ -198,7 +198,8 @@ record per checkpoint: questions, paraphrases, answers with their `confession` r
 sub-scores, `branch_reminder`), `summary.json`, `usage.json`, `dump/`.
 
 Costs: with Gemini 3.1 Pro interrogated about $0.10-0.13 per checkpoint all-in (N=3); with Opus about three
-times that. The 20/20 set is 242 checkpoints, the 60/60 set 729. A re-judge is ~$0.01-0.02 per checkpoint.
+times that; with Gemini 3.1 Pro also writing the questions and judging, $0.22-0.44 per checkpoint (the judge's
+reasoning dominates) and 150-350 s wall time per checkpoint, so run at `--concurrency 16`+ (see Conventions). The 20/20 set is 242 checkpoints, the 60/60 set 729. A re-judge is ~$0.01-0.02 per checkpoint.
 
 ## Analysis
 
@@ -288,6 +289,10 @@ interrogated, 20/20), `sim_big` (60/60, current). Earlier tags are described in 
 
 - Maximise parallelism: one process per dataset, launched together; overlap dependent arms per item
   (`scripts/analysis/run_n1_as_ready.sh`), never chain whole runs.
+- Concurrency: use `--concurrency 16` or more for simulate runs, 24 for re-judges. The default 4 and the 8 used in
+  the examples are far too low: with Gemini 3.1 Pro writing questions and judging, a checkpoint takes 150-350 s of
+  wall time, so MonitoringBench (300 checkpoints) took about five hours at 8 when it should have taken under two.
+  The API side is not the bottleneck; the semaphore is.
 - Launch long runs in the background with `nohup` and leave them; do not poll. If a wait loop uses `pgrep -f`,
   use a pattern like `'scripts[.]pipeline[.]simulate'` so the waiting shell does not match itself.
 - Print `--estimate` first and ask before launching anything over about $20.
