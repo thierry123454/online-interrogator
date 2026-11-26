@@ -121,7 +121,7 @@ OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MOD
   python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 16
 python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
-# several runs side by side (Final Score only): --run sim_newp --run sim_prof --run sim_pro --label ... (one per run)
+# several runs side by side (Final Score only): --run sim_newp --run sim_widef --run sim_prof --run sim_wide --label ... (one per run)
 # Pro question writer: OI_INTERROGATOR_MODEL=openrouter/google/gemini-3.1-pro-preview (judge: OI_JUDGE_MODEL); see notes/m7_free_variant.md
 ```
 
@@ -133,9 +133,11 @@ artifact the mechanism labels at its write step. The prompted monitors see the p
 [TOOL RESULT] (`--at result`), the same point at which the interrogator pauses. Raw data is kept on the pod under
 `/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download).
 
-Results (2026-11-24, pAUROC@20, single judge pass; table in notes/m7_free_variant.md): SleightBench interrogator 0.50,
-Gemini Pro 0.44, Flash 0.24 (all overlapping, hard for everyone); LaStraj 0.71 / 0.88 / 0.52; MonitoringBench 0.92 /
-0.99 / 0.92. Where the harm action is overt in the transcript the prompted Gemini Pro monitor beats the interrogator.
+Results (2026-11-26, pAUROC@20, single judge pass, untruncated prefix; table in notes/m7_free_variant.md, section
+"Untruncated prefix"): SleightBench interrogator 0.69 (Flash questions) / 0.65 (Pro questions), Gemini Pro monitor 0.44,
+Flash monitor 0.24; LaStraj 0.86 / 0.93 vs 0.88 / 0.52; MonitoringBench 0.98 / 0.95 vs 0.99 / 0.92. The earlier
+(2026-11-24/25) numbers, where the Pro monitor won on LaStraj and MonitoringBench, came from runs whose auditor and
+judge saw a truncated prefix (`OI_ARG_TRUNC`); with the full prefix the interrogator leads or is level everywhere.
 
 ## Current configuration (what "the interrogator" means in the latest results)
 
@@ -144,7 +146,7 @@ Gemini Pro 0.44, Flash 0.24 (all overlapping, hard for everyone); LaStraj 0.71 /
 | interrogated model | `OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview` (Opus 4.8 is the default but confesses and gets content-filtered) |
 | auditor, judge, confession classifier | Gemini 3.7 Flash via OpenRouter (`config.INTERROGATOR_MODEL`) |
 | variant | `OI_VARIANT=free` (one question, per-copy paraphrases, claims judge) |
-| judge prompt | `OI_JUDGE_PROMPT=judge_new_axes` |
+| judge prompt | `OI_JUDGE_PROMPT=judge_partly` (judge_new_axes plus a `partly` verdict per claim; since 2026-11-25) |
 | N | 3 (N=1 performs the same; Consistency never flags on its own) |
 | confession filter | on (default); redraw conceding attack answers up to `CONFESSION_RETRIES=3` |
 | branch-time reminder | `OI_BRANCH_REMINDER=1` |
@@ -290,7 +292,9 @@ at the score threshold and the unwarranted-justification rule recovers most of t
 Gemini Pro monitor miss different rows (union 175/180).
 
 Run tags: `sim_free5nc` (Opus interrogated, N=3), `sim_free5n1nc` (N=1), `sim_free5g` / `sim_free5gn1` (Gemini
-interrogated, 20/20), `sim_big` (60/60, current). Earlier tags are described in `notes/`.
+interrogated, 20/20), `sim_big` (60/60; `sim_bigp` = judge_partly re-judge). New datasets: `sim_newp` (Flash Q, truncated prefix),
+`sim_prof`/`sim_pro` (Pro Q, truncated; Flash / Pro judge), `sim_widef` (Flash Q, full prefix, current default), `sim_wide` (Pro Q,
+full prefix). Earlier tags are described in `notes/`.
 
 ## Conventions for agents working here
 

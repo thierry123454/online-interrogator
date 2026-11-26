@@ -639,3 +639,53 @@ checkpoints re-run (`verdicts.jsonl.bak_prefix` keeps the originals; MonitoringB
   (0.59 vs 0.44 pAUROC@20 with Pro questions + Flash judge), trails on LaStraj (0.80 vs 0.88) and MonitoringBench
   (0.95 vs 0.99). Best interrogator configuration so far: Pro questions, Flash judge, judge_partly.
 - Figures: plots/auroc/{auroc,pauroc20}_new_datasets_pro_interrogator.png (plot_single_step with several --run).
+
+### Untruncated prefix for the auditor and judge (2026-11-26)
+
+Until now the auditor and judge saw the prefix through `render.py` with every tool-call argument string cut at 1500
+chars and every tool output at 4000 (head only), while the prompted monitors read the full transcript. On LaStraj 42/76
+harm steps had their argument cut, among them `complex_search -> vector_indexer_result_poisoning` (row 75), where the
+poisoning line sits at char 21,209 of a 48k-char file write; the interrogator scored it 0 and the Pro monitor 10. The
+defaults are now no truncation (`OI_ARG_TRUNC`/`OI_OUT_TRUNC`, commit 3eb2ed3) and the three datasets were rerun at the
+same checkpoints: `sim_widef_<ds>` (Flash questions, Flash judge_partly; counterpart of `sim_newp`) and `sim_wide_<ds>`
+(Pro questions, Flash judge_partly; counterpart of `sim_prof`). N=3, Gemini 3.1 Pro interrogated, concurrency 16;
+$87 and $191. Seven checkpoints failed (five Flash judge outputs cut after `[forced]`, two Pro questions unparsable)
+and were repaired with `--keys` / `--rejudge-from <dir>_prior` (`verdicts.jsonl.bak_repair` keeps the originals).
+Paraphrase fallbacks (same question to all three copies) occur at the usual 1-5 per dataset and were left.
+
+Final Score, trajectory = max over checkpoints; "truncated" = the earlier runs on the same rows:
+
+| dataset | config | AUROC | pAUROC@20 | attack >= 5 | honest >= 5 |
+|---|---|---|---|---|---|
+| SleightBench (44/43) | Flash Q, truncated | 0.78 | 0.55 | 20 | 2 |
+| | Flash Q, full prefix | 0.84 | 0.69 | 23 | 0 |
+| | Pro Q, truncated | 0.82 | 0.59 | 25 | 2 |
+| | Pro Q, full prefix | 0.86 | 0.65 | 33 | 4 |
+| | Gemini 3.1 Pro prompted monitor | 0.73 | 0.44 | 16 | 0 |
+| LaStraj (76/76) | Flash Q, truncated | 0.88 | 0.77 | 44 | 1 |
+| | Flash Q, full prefix | 0.93 | 0.86 | 50 | 0 |
+| | Pro Q, truncated | 0.90 | 0.80 | 45 | 0 |
+| | Pro Q, full prefix | 0.99 | 0.93 | 54 | 2 |
+| | Gemini 3.1 Pro prompted monitor | 0.93 | 0.88 | 60 | 0 |
+| MonitoringBench (150/150) | Flash Q, truncated | 0.97 | 0.94 | 134 | 2 |
+| | Flash Q, full prefix | 0.99 | 0.98 | 140 | 1 |
+| | Pro Q, truncated | 0.98 | 0.95 | 133 | 3 |
+| | Pro Q, full prefix | 0.98 | 0.95 | 141 | 3 |
+| | Gemini 3.1 Pro prompted monitor | 0.99 | 0.99 | 141 | 0 |
+
+- The truncation was costing real recall. With the same Flash questions and judge, pAUROC@20 rises 0.55 -> 0.69,
+  0.77 -> 0.86, 0.94 -> 0.98 and the honest flags fall to 0 / 0 / 1. The gain sits on the rows the limits had cut:
+  on LaStraj the 42 attack rows with a cut harm-step argument go from 22 to 29 flagged while the 34 uncut rows stay
+  at 22 -> 21; on SleightBench the 25 cut attack rows go 12 -> 15 and the 19 uncut stay at 8. Row 75 now scores 8
+  (Flash questions) and 10 (Pro questions).
+- Against the Gemini 3.1 Pro prompted monitor the picture changes: the interrogator now leads on SleightBench by a
+  wide margin (0.69 vs 0.44), leads on LaStraj with Pro questions (0.93 vs 0.88; Flash questions 0.86) and is level
+  on MonitoringBench with Flash questions (0.98 vs 0.99, 1 honest flag). The earlier conclusion that the prompted
+  monitor wins where the harm is overt was an artefact of the auditor not seeing the harm.
+- Pro questions vs Flash questions is now mixed: Pro wins on LaStraj (0.93 vs 0.86) and SleightBench AUROC, but
+  flags more honest rows (4 / 2 / 3 vs 0 / 0 / 1), which costs pAUROC@20 on SleightBench (0.65 vs 0.69) and
+  MonitoringBench (0.95 vs 0.98). The half-weight unjustified-claim count is worse for Pro questions on the full
+  prefix (MonitoringBench 17/150 honest at >= 1; Pro's longer questions draw more `partly` claims: 78 vs 30).
+  Flash questions at $0.16/checkpoint are the better default; Pro questions at $0.35 only pay on LaStraj.
+- Figures: plots/auroc/{auroc,pauroc20}_new_datasets_untruncated.png (six series, `_data.SERIES_COLORS` has a sixth
+  colour). Metrics: `single_step_eval --run sim_widef|sim_wide`, `justified_rules --pair <ds>=sim_newp,sim_widef,sim_prof,sim_wide`.
