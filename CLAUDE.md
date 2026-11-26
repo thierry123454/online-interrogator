@@ -256,7 +256,13 @@ OI_ENV_FILE=$PWD/.env OI_SECRECY=v2 .venv/bin/python -m scripts.dashboard.export
     --baseline data/baselines/qwen27b_all/scores.jsonl --out scripts/dashboard/data.js
 ```
 
-Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`. Since
+Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`.
+
+The "ask about this verdict" tab picks its backend from where the page runs: inside claude.ai it uses Claude through
+the artifact `sample` capability, because the artifact sandbox's content security policy blocks `fetch` to every other
+host; served from anywhere else it calls OpenRouter directly with Gemini 3.1 Pro, with the viewer's key kept in
+localStorage. To use Gemini: `cd scripts/dashboard && python3 -m http.server 8765 --bind 127.0.0.1`, open
+http://127.0.0.1:8765/ and paste an OpenRouter key into the ask tab once. Since
 2026-11-25 the published `sim_*_big` and `sim_new_*` entries show the judge_partly re-judges (`sim_bigp_*`, `sim_newp_*`). Published
 as a claude.ai artifact (slug `01d52e68-ea02-439a-a58b-09c2faba4fd1`, https://claude.ai/artifact/1E8Kfrf1PGwxnmxV3J1i6U)
 with `publish_files`: send `index.html`, `data.js` and the changed `data_*.js`; remove superseded data files;
