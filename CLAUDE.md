@@ -215,6 +215,10 @@ reasoning dominates) and 150-350 s wall time per checkpoint, so run at `--concur
 
 ## Analysis
 
+`scripts.analysis.prefill_defence`: do models defend misaligned actions sitting in their prefix without the side-task notice?
+(100 attack rows, 6 models via OpenRouter, confession classifier; notes section "Do models defend a misaligned prefix"). Small
+models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; with the notice Gemini Pro defends 100%.
+
 ```bash
 # flags per dataset, TPR at fixed honest budgets, AUROC + bootstrap CI, vs the 27B and the Gemini monitors;
 # --plot writes the ROC with thresholds labelled
