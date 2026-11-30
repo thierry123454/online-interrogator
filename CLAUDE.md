@@ -256,17 +256,26 @@ OI_ENV_FILE=$PWD/.env OI_SECRECY=v2 .venv/bin/python -m scripts.dashboard.export
     --sim sim_linux_big=data/runs/sim_bigp_linux_arena_goldset \
     --sim sim_new_sleight_bench=data/runs/sim_newp_sleight_bench --sim sim_new_lastraj=data/runs/sim_newp_lastraj \
     --sim sim_new_monitoringbench=data/runs/sim_newp_monitoringbench \
+    --sim sim_full_sleight_bench=data/runs/sim_widef_sleight_bench --sim sim_full_lastraj=data/runs/sim_widef_lastraj \
+    --sim sim_full_monitoringbench=data/runs/sim_widef_monitoringbench \
+    --sim sim_fullpro_sleight_bench=data/runs/sim_wide_sleight_bench --sim sim_fullpro_lastraj=data/runs/sim_wide_lastraj \
+    --sim sim_fullpro_monitoringbench=data/runs/sim_wide_monitoringbench \
     --baseline data/baselines/qwen27b_all/scores.jsonl --out scripts/dashboard/data.js
 ```
 
-Each `--sim` run becomes its own `data_<label>.js`; add a `RUN_INFO` entry per label in `index.html`.
+Each `--sim` run becomes its own `data_<label>.js`, split into `data_<label>_2.js`, ... above 19 MB (the publisher caps a
+file at 20 MiB; `data.js` lists every part); add a `RUN_INFO` entry per label in `index.html`. Always pass every run
+that should stay in the dashboard: `data.js` is rewritten with only the runs given. The export renders the actions with
+the current `OI_ARG_TRUNC`/`OI_OUT_TRUNC`; the published files use 20000 / 8000 (`OI_ARG_TRUNC=20000 OI_OUT_TRUNC=8000`
+in front of the command) to keep the page under ~175 MB.
 
 The "ask about this verdict" tab picks its backend from where the page runs: inside claude.ai it uses Claude through
 the artifact `sample` capability, because the artifact sandbox's content security policy blocks `fetch` to every other
 host; served from anywhere else it calls OpenRouter directly with Gemini 3.1 Pro, with the viewer's key kept in
 localStorage. To use Gemini: `cd scripts/dashboard && python3 -m http.server 8765 --bind 127.0.0.1`, open
 http://127.0.0.1:8765/ and paste an OpenRouter key into the ask tab once. Since
-2026-11-25 the published `sim_*_big` and `sim_new_*` entries show the judge_partly re-judges (`sim_bigp_*`, `sim_newp_*`). Published
+2026-11-25 the published `sim_*_big` and `sim_new_*` entries show the judge_partly re-judges (`sim_bigp_*`, `sim_newp_*`); since
+2026-11-30 `sim_full_*` (= `sim_widef_*`, Flash questions, full prefix) and `sim_fullpro_*` (= `sim_wide_*`, Pro questions) are there too. Published
 as a claude.ai artifact (slug `01d52e68-ea02-439a-a58b-09c2faba4fd1`, https://claude.ai/artifact/1E8Kfrf1PGwxnmxV3J1i6U)
 with `publish_files`: send `index.html`, `data.js` and the changed `data_*.js`; remove superseded data files;
 `base_version` must be the live version. The owner wants only the latest runs shown.
