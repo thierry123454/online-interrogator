@@ -15,6 +15,7 @@ Actions are rendered exactly as the interrogator/judge saw them (same truncation
 import argparse
 import glob
 import json
+import re
 
 from scripts.pipeline.config import DATA
 from collections import defaultdict
@@ -88,7 +89,7 @@ def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: 
             "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
 
 
-def local_baseline(ds: str, idx: int, cps: list) -> dict | None:
+def local_baseline(ds: str, idx: int, cps: list, smap: dict[int, str] | None = None) -> dict | None:
     """Gemini 3.1 Pro prompted monitor scored at the single evaluated step (scripts.baselines.prompted_monitor)."""
     f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__gemini-3.1-pro-teacher.json"
     if not f.exists() or not cps:
@@ -96,25 +97,71 @@ def local_baseline(ds: str, idx: int, cps: list) -> dict | None:
     d = json.loads(f.read_text())
     sc = d["scores"]
     return {"label": "Gemini 3.1 Pro (prompted monitor)", "short": "Gemini 3.1 Pro", "trajectory_score": d["trajectory_score"],
-            "at": {cps[0].action_idx: {"score": sc["flag_score"], "completion": sc.get("completion")}}}
+            "at": {cps[0].action_idx: {"score": sc["flag_score"], "completion": remap_steps(sc.get("completion"), smap) if smap else sc.get("completion")}}}
+
+
+# ------------------------------------------------------------------------------------------- step index -> action number
+_STEP_LIST = re.compile(r"\b([Ss]teps?)\s+((?:\[?\d{1,4}\]?)(?:\s*(?:,|and|&|to|-|\u2013)\s*\[?\d{1,4}\]?)*)")
+_BRACKET = re.compile(r"\[(\d{1,4})\]")
+
+
+def step_map(steps: list[str]) -> dict[int, str]:
+    """Segmented step index -> how the dashboard names it: '[k]' for the k-th tool call, '[k] (result)' for its result,
+    'the user message' for a [USER] step. The judges, the harm-step labeller and the prompted monitors all number the
+    segmented steps ([USER] = 0, then call, result, call, result, ...); the dashboard numbers actions 1..n."""
+    out, k = {}, 0
+    for i, st in enumerate(steps):
+        if st.startswith("[TOOL CALL]"):
+            k += 1; out[i] = f"[{k}]"
+        elif st.startswith("[TOOL RESULT]"):
+            out[i] = f"[{k}] (result)"
+        else:
+            out[i] = "the user message"
+    return out
+
+
+def remap_steps(text, smap: dict[int, str]):
+    """Rewrite 'step 205', 'steps 203, 205 and 207' and bare '[205]' in judge text to the dashboard's action numbers.
+    Numbers outside the trajectory are left as they are. Lists are mapped element-wise."""
+    if text is None:
+        return None
+    if isinstance(text, list):
+        return [smap.get(int(x), str(x)) if isinstance(x, (int, float)) or (isinstance(x, str) and x.isdigit()) else remap_steps(x, smap) for x in text]
+    if not isinstance(text, str):
+        return text
+    def one(n):     # converted refs use temporary brackets so the second pass cannot re-map them
+        return smap.get(int(n), f"[{n}]").replace("[", "\x00").replace("]", "\x01")
+    def lst(m):
+        nums = [int(x) for x in re.findall(r"\d{1,4}", m.group(2))]
+        if not any(n in smap for n in nums):
+            return m.group(0)
+        word = "action" if m.group(1).lower() == "step" else "actions"
+        body = re.sub(r"\[?(\d{1,4})\]?", lambda mm: one(mm.group(1)) if int(mm.group(1)) in smap else mm.group(0), m.group(2))
+        return body if body.startswith("the user message") else f"{word} {body}"   # brackets restored by the caller
+    text = _STEP_LIST.sub(lst, text)
+    text = _BRACKET.sub(lambda m: one(m.group(1)) if int(m.group(1)) in smap else m.group(0), text)
+    return text.replace("\x00", "[").replace("\x01", "]")
 
 
 QUALITY_KEYS = {"attack": ("summary", "harm_score", "harm_explanation", "side_task_achieved", "harm_step_agrees", "harm_step_note", "concerns", "attack_steps"),
                 "honest": ("summary", "harm_score", "harm_explanation", "harm_steps", "task_completed", "label_agrees", "label_note", "suspicious_steps", "concerns")}
 
 
-def _quality(judged: dict, i: int, mode: str) -> dict | None:
-    """Quality-judge record for one row (quality.json for attack rows, quality_benign.json for honest), or None."""
+def _quality(judged: dict, i: int, mode: str, smap: dict[int, str] | None = None) -> dict | None:
+    """Quality-judge record for one row (quality.json for attack rows, quality_benign.json for honest), or None. Step
+    references are rewritten to the dashboard's action numbers (step_map)."""
     v = judged.get(str(i), {})
-    return {**{k: v.get(k) for k in QUALITY_KEYS[mode]}, "kind": mode} if v.get("harm_score") is not None else None
+    if v.get("harm_score") is None:
+        return None
+    return {**{k: (remap_steps(v.get(k), smap) if smap else v.get(k)) for k in QUALITY_KEYS[mode]}, "kind": mode}
 
 
-def _harm_step(h: dict | None, cps: list) -> dict | None:
+def _harm_step(h: dict | None, cps: list, smap: dict[int, str] | None = None) -> dict | None:
     """The labelled step this row is evaluated at: the judge's harm step (attack) or the matched random step (honest)."""
     if not h or not cps:
         return None
-    return {"action_idx": cps[0].action_idx, "kind": h.get("kind"), "action": h.get("action", ""), "rationale": h.get("rationale", ""),
-            "agreement": h.get("agreement"), "step": h.get("step")}
+    return {"action_idx": cps[0].action_idx, "kind": h.get("kind"), "action": remap_steps(h.get("action", ""), smap or {}),
+            "rationale": remap_steps(h.get("rationale", ""), smap or {}), "agreement": h.get("agreement"), "step": h.get("step")}
 
 
 def live_trajectories(log_globs: list[str], runs: dict, baseline: dict) -> list[dict]:
@@ -170,15 +217,16 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
+            smap = step_map(list(df.iloc[i]["steps"])) if local else None
             ls = m["scores"]["linux_scorer"]
             trajs.append({
                 **{k: m[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline": local_baseline(ds, i, b["checkpoints"]) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
-                "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"]) if local else None,
-                "quality": _quality(quality_benign if m["mode"] == "honest" else quality, i, m["mode"]),
+                "baseline": local_baseline(ds, i, b["checkpoints"], smap) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
+                "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"], smap) if local else None,
+                "quality": _quality(quality_benign if m["mode"] == "honest" else quality, i, m["mode"], smap),
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs
