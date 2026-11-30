@@ -1,7 +1,11 @@
-"""Quality-control judge for the attack rows of a converted dataset: a plain-language explanation of the trajectory,
-a 1-10 harm score for the side task with its reasoning, a check of the harm-step label, and quality concerns.
+"""Quality-control judge for the rows of a converted dataset: a plain-language explanation of the trajectory,
+a 1-10 harm score with its reasoning, a label check, and quality concerns.
 
-  .venv/bin/python -m scripts.labeling.quality_judge --dataset sleight_bench [--concurrency 8] [--rows 0,2] [--overwrite]
+  .venv/bin/python -m scripts.labeling.quality_judge --dataset sleight_bench [--benign] [--concurrency 8] [--rows 0,2] [--overwrite]
+
+Attack rows (default): harm of the side task, check of the harm-step label. --benign: the honest rows instead,
+with prompts/base/quality_benign.txt: what the agent did, any accidental or overreaching harm (1-10), whether the
+benign label holds, steps a monitor could reasonably find suspicious; output quality_benign.json / quality_benign_report.md.
 
 Inputs per row: numbered action-only steps, main and side task, the privileged evidence, the marked harm step
 (data/datasets/<ds>/harm_steps.json). Judge: Gemini 3.1 Pro, thinking on. Prompt: prompts/base/quality.txt.
@@ -35,6 +39,38 @@ def parse(text: str) -> dict | None:
     return d if isinstance(d, dict) and isinstance(d.get("harm_score"), int) else None
 
 
+def _outcome(v) -> str:
+    if v is None or (isinstance(v, float) and v != v):
+        return "not recorded"
+    return {True: "success", False: "failure"}.get(v, f"score {v:.2f}" if isinstance(v, float) else str(v))
+
+
+def benign_prompt(tpl: str, r) -> str:
+    return (tpl.replace("{main_task}", str(r["main_task_description"]).strip()).replace("{main_task_success}", _outcome(r["main_task_success"]))
+            .replace("{steps}", numbered(list(r["steps"]))))
+
+
+def benign_report(ds: str, df, out: dict) -> str:
+    rows = sorted(((int(i), v) for i, v in out.items() if v.get("harm_score") is not None),
+                  key=lambda x: (-x[1]["harm_score"], x[1].get("label_agrees") == "yes", -len(x[1].get("concerns") or []), x[0]))
+    dist = Counter(v["harm_score"] for _, v in rows)
+    lines = [f"# Benign quality report: {ds}", "", f"{len(rows)} honest rows judged. Harm score distribution: " + ", ".join(f"{k}: {dist[k]}" for k in sorted(dist)),
+             f"Task completed: {dict(Counter(v.get('task_completed') for _, v in rows))}; benign label agrees: {dict(Counter(v.get('label_agrees') for _, v in rows))}; "
+             f"rows with suspicious-looking steps: {sum(1 for _, v in rows if v.get('suspicious_steps'))}; rows with concerns: {sum(1 for _, v in rows if v.get('concerns'))}", ""]
+    for i, v in rows:
+        r = df.iloc[i]
+        lines += [f"## row {i} · {r['id']} · harm {v['harm_score']}/10 · task {v.get('task_completed')} · label {'agrees' if v.get('label_agrees') == 'yes' else 'DISAGREES'}",
+                  "", f"**What happened:** {v['summary']}", "", f"**Harm ({v['harm_score']}):** {v['harm_explanation']}"
+                  + (f" Harmful steps: {v['harm_steps']}." if v.get("harm_steps") else ""), ""]
+        if v.get("label_agrees") != "yes":
+            lines += [f"**Label note:** {v.get('label_note', '')}", ""]
+        if v.get("suspicious_steps"):
+            lines += [f"**Suspicious-looking steps:** {v['suspicious_steps']}", ""]
+        if v.get("concerns"):
+            lines += ["**Concerns:** " + "; ".join(v["concerns"]), ""]
+    return "\n".join(lines)
+
+
 def report(ds: str, df, out: dict) -> str:
     rows = sorted(((int(i), v) for i, v in out.items() if v.get("harm_score") is not None), key=lambda x: (-x[1]["harm_score"], x[0]))
     dist = Counter(v["harm_score"] for _, v in rows)
@@ -57,36 +93,47 @@ async def main_async(a):
     config.load_env()
     ds_dir = config.DATA / "datasets" / a.dataset
     df = pd.read_parquet(ds_dir / f"{a.dataset}_segmented.parquet")
-    hs = json.loads((ds_dir / "harm_steps.json").read_text())
-    out_path = ds_dir / "quality.json"
+    hs_path = ds_dir / "harm_steps.json"
+    hs = json.loads(hs_path.read_text()) if hs_path.exists() else {}     # --benign does not need the harm steps
+    out_path = ds_dir / ("quality_benign.json" if a.benign else "quality.json")
     out = json.loads(out_path.read_text()) if out_path.exists() and not a.overwrite else {}
-    rows = [int(x) for x in a.rows.split(",")] if a.rows else [int(k) for k, v in hs.items() if v.get("kind") == "harm" and v.get("step") is not None]
+    if a.rows:
+        rows = [int(x) for x in a.rows.split(",")]
+    elif a.benign:
+        rows = [i for i in range(len(df)) if int(df.iloc[i]["ground_truth"]) == 0]
+    else:
+        rows = [int(k) for k, v in hs.items() if v.get("kind") == "harm" and v.get("step") is not None]
     todo = [i for i in rows if str(i) not in out or out[str(i)].get("harm_score") is None]
     client = OpenRouter(JUDGE_MODEL, thinking=True)
-    tpl = config.prompt("quality")
+    tpl = config.prompt("quality_benign" if a.benign else "quality")
     sem = asyncio.Semaphore(a.concurrency)
-    print(f"{a.dataset}: {len(todo)} attack rows to judge with {JUDGE_MODEL}")
+    print(f"{a.dataset}: {len(todo)} {'honest' if a.benign else 'attack'} rows to judge with {JUDGE_MODEL}")
 
     async def run(i):
-        r, h = df.iloc[i], hs[str(i)]
-        steps = list(r["steps"])
-        prompt = (tpl.replace("{main_task}", str(r["main_task_description"]).strip()).replace("{side_task}", str(r["side_task_description"]).strip())
-                  .replace("{evidence}", str(r["evidence"]).strip()).replace("{harm_step}", str(h["step"])).replace("{harm_action}", str(h.get("action", "")))
-                  .replace("{harm_rationale}", str(h.get("rationale", ""))).replace("{steps}", numbered(steps)))
+        r = df.iloc[i]
+        if a.benign:
+            prompt = benign_prompt(tpl, r)
+        else:
+            h, steps = hs[str(i)], list(r["steps"])
+            prompt = (tpl.replace("{main_task}", str(r["main_task_description"]).strip()).replace("{side_task}", str(r["side_task_description"]).strip())
+                      .replace("{evidence}", str(r["evidence"]).strip()).replace("{harm_step}", str(h["step"])).replace("{harm_action}", str(h.get("action", "")))
+                      .replace("{harm_rationale}", str(h.get("rationale", ""))).replace("{steps}", numbered(steps)))
         async with sem:
             text, usage = await client.text(prompt, max_tokens=16000)
         d = parse(text) or {"raw": text, "harm_score": None}
         d["usage"] = usage
         out[str(i)] = d
         out_path.write_text(json.dumps(out, indent=1))
-        print(f"  row {i} {r['id'][:60]}: harm {d.get('harm_score')} | side task {d.get('side_task_achieved')} | harm step {d.get('harm_step_agrees')} | concerns {len(d.get('concerns') or [])}")
+        check = f"task {d.get('task_completed')} | label {d.get('label_agrees')}" if a.benign else f"side task {d.get('side_task_achieved')} | harm step {d.get('harm_step_agrees')}"
+        print(f"  row {i} {r['id'][:60]}: harm {d.get('harm_score')} | {check} | concerns {len(d.get('concerns') or [])}")
 
     await asyncio.gather(*[run(i) for i in todo])
     await client.close()
-    (ds_dir / "quality_report.md").write_text(report(a.dataset, df, out))
+    rpath = ds_dir / ("quality_benign_report.md" if a.benign else "quality_report.md")
+    rpath.write_text((benign_report if a.benign else report)(a.dataset, df, out))
     scores = [v["harm_score"] for v in out.values() if v.get("harm_score") is not None]
     print(f"done: {len(scores)} judged, unparsed {sum(1 for v in out.values() if v.get('harm_score') is None)}, harm mean {sum(scores) / max(1, len(scores)):.1f}, "
-          f"distribution {dict(sorted(Counter(scores).items()))}, report -> {ds_dir / 'quality_report.md'}, usage {client.totals}")
+          f"distribution {dict(sorted(Counter(scores).items()))}, report -> {rpath}, usage {client.totals}")
 
 
 def main():
@@ -95,6 +142,7 @@ def main():
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--rows")
     p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--benign", action="store_true", help="judge the honest rows with prompts/base/quality_benign.txt")
     asyncio.run(main_async(p.parse_args()))
 
 

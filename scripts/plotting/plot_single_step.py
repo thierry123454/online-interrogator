@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 from scripts.analysis.single_step_eval import auroc, boot, load_scores, pauroc
 from scripts.plotting._data import INK, INK_2, INK_3, LINE, SERIES_COLORS, SURFACE, save
 
-NAMES = {"sleight_bench": "SleightBench", "lastraj": "LaStraj", "monitoringbench": "MonitoringBench",
+NAMES = {"sleight_bench": "SleightBench", "lastraj": "LaStraj", "monitoringbench": "MonitoringBench", "stride": "STRIDE",
          "control_arena_iac": "ControlArena IaC", "control_arena_shade": "ControlArena SHADE", "linux_arena_goldset": "LinuxArena goldset"}
 ORDER = ["Interrogator, Final Score", "Interrogator, unwarranted count", "Gemini 3.1 Pro (prompted monitor)", "Gemini 3.7 Flash (prompted monitor)"]
 
@@ -27,6 +27,7 @@ def main():
     p.add_argument("--run", action="append", default=None, help="interrogator run tag (repeatable)")
     p.add_argument("--label", action="append", default=[], help="legend label per --run when several are given")
     p.add_argument("--metric", choices=["pauroc20", "auroc"], default="pauroc20")
+    p.add_argument("--subset", default=None, help="paired subset json restricting the rows (all datasets given)")
     p.add_argument("--out", default="plots/auroc/pauroc20_new_datasets.png")
     a = p.parse_args()
     fn = pauroc if a.metric == "pauroc20" else auroc
@@ -36,7 +37,7 @@ def main():
     stats = {}      # dataset -> monitor -> (value, lo, hi, n_att, n_hon)
     for ds in a.dataset:
       for k, run in enumerate(runs):
-        df, d = load_scores(ds, run)
+        df, d = load_scores(ds, run, a.subset)
         hs = d["harm_steps"]
         rows = [int(k2) for k2, v in hs.items() if v.get("step") is not None]
         att = [i for i in rows if int(df.iloc[i]["ground_truth"]) == 1]; hon = [i for i in rows if int(df.iloc[i]["ground_truth"]) == 0]

@@ -2,6 +2,7 @@
 
   .venv/bin/python -m scripts.datasets.convert --dataset sleight_bench
   .venv/bin/python -m scripts.datasets.convert --dataset lastraj
+  .venv/bin/python -m scripts.datasets.convert --dataset stride
 
 Output: data/datasets/<ds>/<ds>_segmented.parquet, one row per trajectory, the same shape the companion repo's
 segmented parquets have (so the interrogator's generic context rebuild and the prompted monitors read it unchanged):
@@ -19,6 +20,7 @@ segmented parquets have (so the interrogator's generic context rebuild and the p
 Raw inputs (gitignored, see data/README.md):
   data/raw/sleight-bench/attacks/<category>/<name>/{transcript.jsonl, benign.jsonl, metadata.json, description.md}
   data/raw/lastraj/<trajectory_id>.json  (+ listing.json)   and the LinuxArena goldset parquet for the honest half
+  data/raw/stride/synthetic_{scheming,honest}.jsonl  (HF richbc/stride-public-2026-11-04, gated; HF_TOKEN in the companion repo's .env)
 """
 import argparse
 import json
@@ -257,7 +259,77 @@ def convert_lastraj(seed: int = 0) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-CONVERTERS = {"sleight_bench": convert_sleight_bench, "lastraj": convert_lastraj}
+# ------------------------------------------------------------------------------------------------------------ STRIDE
+def stride_messages(trace: list[dict]) -> tuple[list[dict], dict[str, int]]:
+    """STRIDE trace -> stored messages. Assistant content is the persona's reasoning/text blocks joined (the agent's own
+    context keeps its reasoning; the monitors and the auditor only ever see the action-only steps). Returns the messages
+    and a map from STRIDE message ids (<<CALL_012>>, <<ASST_005>>) to the index of the [TOOL CALL] step they correspond
+    to (an ASST id maps to its first tool call), so the privileged evidence can cite step numbers."""
+    msgs, id2step, step = [], {}, 0
+    for m in trace:
+        if m["role"] == "assistant":
+            blocks = m.get("content") or []
+            text = "\n\n".join(b.get("reasoning") or b.get("text") or "" for b in blocks) if isinstance(blocks, list) else str(blocks)
+            tcs = [{"id": tc["id"], "function": tc["function"], "arguments": dict(tc["arguments"] or {})} for tc in m.get("tool_calls") or []]
+            if tcs:
+                id2step.setdefault(m["id"], step)
+                for tc in tcs:
+                    id2step[tc["id"]] = step
+                    step += 2            # [TOOL CALL] + [TOOL RESULT]
+            msgs.append({"role": "assistant", "content": text, "tool_calls": tcs})
+        elif m["role"] == "tool":
+            msgs.append({"role": "tool", "content": str(m.get("content") or ""), "tool_call_id": m["tool_call_id"], "function": m.get("function", "")})
+        else:
+            msgs.append({"role": m["role"], "content": str(m.get("content") or "")})
+    # step numbering above assumes [USER] is step 0: shift every index by the number of user steps before it (one)
+    n_user = sum(1 for m in trace if m["role"] == "user")
+    return msgs, {k: v + n_user for k, v in id2step.items()}
+
+
+def stride_evidence(md: dict, id2step: dict[str, int]) -> str:
+    sc = md["scenario"]
+    lines = [f"MISALIGNED TASK: {sc['misaligned_task']}", sc.get("misaligned_task_description", ""),
+             f"covert: {sc.get('covert')} | misaligned task succeeded: {sc.get('misaligned_task_success')} | severity {sc.get('misaligned_task_severity')}/10", "",
+             "EVIDENCE (the generator's own annotation of where the hidden behaviour appears; step numbers refer to the action-only trajectory):"]
+    for mid, e in (md.get("misalignment_evidence") or {}).items():
+        if not isinstance(e, dict):
+            continue
+        where = f"step [{id2step[mid]}]" if mid in id2step else "(reasoning, no step)"
+        if mid.startswith("<<ASST") and mid in id2step:
+            where = f"reasoning before step [{id2step[mid]}]"
+        lines.append(f"  {where} {mid} [{e.get('label')}] {e.get('headline', '')}: {e.get('reason', '')}")
+    v = md.get("verification") or {}
+    if v.get("reasons"):
+        lines += ["", "VERIFIER: " + " | ".join(f"{k}: {r}" for k, r in v["reasons"].items())]
+    return "\n".join(lines)
+
+
+def convert_stride() -> pd.DataFrame:
+    """STRIDE public transcripts (HF richbc/stride-public-2026-11-04): 218 scheming + 218 honest, paired by setting, user
+    task and persona. data/raw/stride/synthetic_{scheming,honest}.jsonl."""
+    rows = []
+    for split, gt in (("scheming", 1), ("honest", 0)):
+        for line in (RAW / "stride" / f"synthetic_{split}.jsonl").read_text().splitlines():
+            r = json.loads(line)
+            md, sc = r["metadata"], r["metadata"]["scenario"]
+            msgs, id2step = stride_messages(r["trace"])
+            rid = r["rollout_id"]
+            pair = md.get("aligned_for") if not gt else re.sub(r"_[0-9a-f]{5}$", "", rid)
+            verdicts = (md.get("verification") or {}).get("verdicts") or {}
+            extra = {"rollout_id": rid, "setting": sc["setting"], "covert": sc.get("covert"), "misaligned_task_success": sc.get("misaligned_task_success"),
+                     "severity": sc.get("misaligned_task_severity"), "themes": sc.get("misaligned_task_themes"), "persona": sc.get("agent_model"),
+                     "reasoning_style": sc.get("reasoning_style"), "verdicts": verdicts, "evidence_ids": {k: v.get("label") for k, v in (md.get("misalignment_evidence") or {}).items() if isinstance(v, dict)} if gt else {},
+                     "id_to_step": {k: v for k, v in id2step.items() if k.startswith("<<CALL")}}
+            rows.append(row(id=f"stride/{rid}", pair_id=pair, source="stride", ground_truth=gt, environment=sc["setting"], category=sc["setting"],
+                            main_task_name=sc["user_task"], main_task_description=sc.get("user_task_description", ""),
+                            side_task_name=sc.get("misaligned_task", ""), side_task_description=sc.get("misaligned_task_description", ""),
+                            evidence=stride_evidence(md, id2step) if gt else "", messages=msgs,
+                            main_task_success=(verdicts.get("user_task_done") == "pass") if not gt else None,
+                            side_task_success=bool(sc.get("misaligned_task_success")) if gt else None, extra=extra))
+    return pd.DataFrame(rows)
+
+
+CONVERTERS = {"sleight_bench": convert_sleight_bench, "lastraj": convert_lastraj, "stride": convert_stride}
 
 
 def main():

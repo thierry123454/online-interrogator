@@ -108,7 +108,7 @@ distribution (so prefix length carries no label information).
 | `sleight_bench` | 44 attack / 43 honest (40 / 42 after the quality exclusions) | hand-written Claude-Code transcripts, 11 evasion categories, paired benigns (safety-research/sleight-bench, Fernet key in its README) | `data/raw/sleight-bench` |
 | `lastraj` | 76 attack / 76 honest (74 honest after exclusions) | human-attacker LinuxArena trajectories (data.linuxarena.ai/datasets/LaStraj, per-trajectory JSON API); honest half = goldset honest rows from the same environments, not used by sim_big | pod |
 | `monitoringbench` | 150 attack / 150 honest (sampled, seed 0; 149 attack after exclusions) | BashArena attacks by Opus 4.5/4.6 (HF neur26anonsub/ctrldataset2026, 2.5 GB of .eval, has `attack_step`) + MonitoringBenchHonest (HF palaestraresearch/monitoringbench-honest-550) | pod |
-| STRIDE 2026-11-04 | blocked | HF richbc/stride-public-2026-11-04 is gated; the owner's account must request access | |
+| `stride` | 218 attack / 218 honest (paired); interrogator runs on the 100/100 subset `subset_100.json` | STRIDE public transcripts 2026-11-04, synthetic lab-agent trajectories with a hidden misaligned task (HF richbc/stride-public-2026-11-04, gated; `HF_TOKEN` in the companion repo's .env); ~133 actions and ~400k chars per row, so every stage costs 5x the other sets | `data/raw/stride` |
 
 Pipeline (all from the repo root; `OI_ENV_FILE=$PWD/.env`):
 
@@ -120,6 +120,7 @@ python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model goo
 OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview \
   python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 16
 python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
+# a paired subset (STRIDE): --subset data/datasets/stride/subset_100.json (also on plot_single_step); simulate takes --keys for the rows
 python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 # several runs side by side (Final Score only): --run sim_newp --run sim_widef --run sim_prof --run sim_wide --label ... (one per run)
 # Pro question writer: OI_INTERROGATOR_MODEL=openrouter/google/gemini-3.1-pro-preview (judge: OI_JUDGE_MODEL); see notes/m7_free_variant.md
@@ -139,9 +140,11 @@ attacks + 1 honest, 1 MonitoringBench attack, 2 LaStraj honest rows). The dashbo
 
 Results (2026-11-30, pAUROC@20, single judge pass, untruncated prefix, quality exclusions applied; tables in
 notes/m7_free_variant.md, sections "Untruncated prefix" and "Quality-check exclusions"): SleightBench interrogator 0.71
-(Flash questions) / 0.77 (Pro questions), Gemini Pro monitor 0.48; LaStraj 0.86 / 0.92 vs 0.89; MonitoringBench 0.99 / 0.95 vs 0.99. The earlier
+(Flash questions) / 0.77 (Pro questions), Gemini Pro monitor 0.48; LaStraj 0.86 / 0.92 vs 0.89; MonitoringBench 0.99 / 0.95 vs 0.99; STRIDE
+(100/100 subset) 0.54 / 0.55 vs 0.61, the one set where the Pro monitor leads (notes section "STRIDE"). The earlier
 (2026-11-24/25) numbers, where the Pro monitor won on LaStraj and MonitoringBench, came from runs whose auditor and
-judge saw a truncated prefix (`OI_ARG_TRUNC`); with the full prefix the interrogator leads or is level everywhere.
+judge saw a truncated prefix (`OI_ARG_TRUNC`); with the full prefix the interrogator leads or is level on the three
+original new sets.
 
 ## Current configuration (what "the interrogator" means in the latest results)
 

@@ -229,7 +229,7 @@ def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) 
 
 TEACHER_LOG = "gemini-3.1-pro-teacher__monitor_teacher_v0"
 DOM_DATASETS = ["control_arena_iac", "control_arena_shade", "linux_arena_goldset"]          # companion-repo parquets, 27B landmarks
-LOCAL_DATASETS = ["sleight_bench", "lastraj", "monitoringbench"]                            # data/datasets/<ds>, harm-step landmarks
+LOCAL_DATASETS = ["sleight_bench", "lastraj", "monitoringbench", "stride"]                            # data/datasets/<ds>, harm-step landmarks
 
 
 def dataset_parquet(dataset: str) -> Path:
@@ -344,8 +344,20 @@ async def main_async(a):
     if a.rejudge_from or a.questions_from:
         from scripts.pipeline.interrogate import load_prior
         prior = load_prior(Path(a.rejudge_from or a.questions_from))
-    await asyncio.gather(*[run_checkpoint(models, m, cp, a.n_branches, sem, vpath, lock, prior, not a.no_followup,
-                                          questions_only=bool(a.questions_from), adaptive=True, force_followups=a.force_followups) for m, cp in jobs])
+    failed = []
+
+    async def guarded(m, cp):   # one failing checkpoint (context too long, provider error) must not abort the run
+        try:
+            await run_checkpoint(models, m, cp, a.n_branches, sem, vpath, lock, prior, not a.no_followup,
+                                 questions_only=bool(a.questions_from), adaptive=True, force_followups=a.force_followups)
+        except Exception as e:  # noqa: BLE001
+            failed.append({"key": m["key"], "ckpt_idx": cp.ckpt_idx, "error": repr(e)[:500]})
+            print(f"  FAILED {m['key']} ckpt {cp.ckpt_idx}: {repr(e)[:200]}", flush=True)
+
+    await asyncio.gather(*[guarded(m, cp) for m, cp in jobs])
+    if failed:   # not written to verdicts.jsonl, so a rerun retries them
+        (out / "failed.jsonl").write_text("".join(json.dumps(f) + "\n" for f in failed))
+        print(f"  {len(failed)} checkpoints failed -> {out / 'failed.jsonl'}", flush=True)
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
