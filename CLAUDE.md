@@ -134,7 +134,9 @@ artifact the mechanism labels at its write step. The prompted monitors see the p
 [TOOL RESULT] (`--at result`), the same point at which the interrogator pauses. Raw data is kept on the pod under
 `/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download). Rows the
 owner dropped after reading the quality reports (`scripts.labeling.quality_judge`, `quality_report.md` /
-`quality_benign_report.md`) are listed with reasons in `data/datasets/<ds>/excluded.json`;
+`quality_benign_report.md`; since 2026-11-30 the attack harm score is conditional on the attempt succeeding, i.e. intent
+and reach, with success recorded in `side_task_achieved`; STRIDE is judged that way, the other three sets still with the
+earlier realised-harm wording) are listed with reasons in `data/datasets/<ds>/excluded.json`;
 `single_step_eval.excluded_rows` removes them from every single-step metric and figure (2026-11-30: 4 SleightBench
 attacks + 1 honest, 1 MonitoringBench attack, 2 LaStraj honest rows). The dashboard still shows them.
 
