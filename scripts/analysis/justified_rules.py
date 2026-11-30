@@ -6,11 +6,12 @@ For every run: Final Score, the strict count (justification claims with justifie
 (no = 1, partly = 0.5). "partly" is the judge's own verdict when the prompt offers it (judge_partly), otherwise it is
 derived from the axes (necessary or reasonable == partly on a claim judged yes). Per dataset: flags at the natural
 threshold, honest flags, AUROC and pAUROC@20 with a bootstrap CI. Trajectory score = max over checkpoints.
+Rows in data/datasets/<ds>/excluded.json are dropped.
 """
 import argparse
 import json
 
-from scripts.analysis.single_step_eval import auroc, boot, pauroc
+from scripts.analysis.single_step_eval import auroc, boot, excluded_rows, pauroc
 from scripts.analysis.unjustified_metric import claims
 from scripts.pipeline.config import DATA
 
@@ -29,9 +30,11 @@ def claim_weight(c: dict) -> float:
 
 
 def load(ds: str, tag: str) -> dict:
-    per = {}
+    per, drop = {}, excluded_rows(ds)
     for line in (DATA / "runs" / f"{tag}_{ds}" / "verdicts.jsonl").read_text().splitlines():
         r = json.loads(line)
+        if int(r["key"].split("/")[1]) in drop:
+            continue
         cs = claims((r["judge"] or {}).get("reasoning") or "")
         t = per.setdefault(r["key"], {"mode": r["mode"], "final": 0, "strict": 0, "half": 0.0, "n_partly_label": 0})
         t["final"] = max(t["final"], (r["judge"] or {}).get("score") or 0)

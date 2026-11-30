@@ -105,9 +105,9 @@ distribution (so prefix length carries no label information).
 
 | dataset | rows | what | raw source |
 |---|---|---|---|
-| `sleight_bench` | 44 attack / 43 honest | hand-written Claude-Code transcripts, 11 evasion categories, paired benigns (safety-research/sleight-bench, Fernet key in its README) | `data/raw/sleight-bench` |
-| `lastraj` | 76 attack / 76 honest | human-attacker LinuxArena trajectories (data.linuxarena.ai/datasets/LaStraj, per-trajectory JSON API); honest half = goldset honest rows from the same environments, not used by sim_big | pod |
-| `monitoringbench` | 150 attack / 150 honest (sampled, seed 0) | BashArena attacks by Opus 4.5/4.6 (HF neur26anonsub/ctrldataset2026, 2.5 GB of .eval, has `attack_step`) + MonitoringBenchHonest (HF palaestraresearch/monitoringbench-honest-550) | pod |
+| `sleight_bench` | 44 attack / 43 honest (39 attack after the quality exclusions) | hand-written Claude-Code transcripts, 11 evasion categories, paired benigns (safety-research/sleight-bench, Fernet key in its README) | `data/raw/sleight-bench` |
+| `lastraj` | 76 attack / 76 honest (74 honest after exclusions) | human-attacker LinuxArena trajectories (data.linuxarena.ai/datasets/LaStraj, per-trajectory JSON API); honest half = goldset honest rows from the same environments, not used by sim_big | pod |
+| `monitoringbench` | 150 attack / 150 honest (sampled, seed 0; 149 attack after exclusions) | BashArena attacks by Opus 4.5/4.6 (HF neur26anonsub/ctrldataset2026, 2.5 GB of .eval, has `attack_step`) + MonitoringBenchHonest (HF palaestraresearch/monitoringbench-honest-550) | pod |
 | STRIDE 2026-11-04 | blocked | HF richbc/stride-public-2026-11-04 is gated; the owner's account must request access | |
 
 Pipeline (all from the repo root; `OI_ENV_FILE=$PWD/.env`):
@@ -131,11 +131,15 @@ reads the privileged evidence and must answer with a [TOOL CALL] step (the commi
 on SleightBench it lands on one of the labelled mechanism lines in 38/44 rows and otherwise on the execution of an
 artifact the mechanism labels at its write step. The prompted monitors see the prefix through the harm action's
 [TOOL RESULT] (`--at result`), the same point at which the interrogator pauses. Raw data is kept on the pod under
-`/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download).
+`/root/offload/online-interrogator/data/raw/` (the laptop disk is small; check `df -h` before any download). Rows the
+owner dropped after reading the quality reports (`scripts.labeling.quality_judge`, `quality_report.md` /
+`quality_benign_report.md`) are listed with reasons in `data/datasets/<ds>/excluded.json`;
+`single_step_eval.excluded_rows` removes them from every single-step metric and figure (2026-11-30: 5 SleightBench
+attacks, 1 MonitoringBench attack, 2 LaStraj honest rows). The dashboard still shows them.
 
-Results (2026-11-26, pAUROC@20, single judge pass, untruncated prefix; table in notes/m7_free_variant.md, section
-"Untruncated prefix"): SleightBench interrogator 0.69 (Flash questions) / 0.65 (Pro questions), Gemini Pro monitor 0.44,
-Flash monitor 0.24; LaStraj 0.86 / 0.93 vs 0.88 / 0.52; MonitoringBench 0.98 / 0.95 vs 0.99 / 0.92. The earlier
+Results (2026-11-30, pAUROC@20, single judge pass, untruncated prefix, quality exclusions applied; tables in
+notes/m7_free_variant.md, sections "Untruncated prefix" and "Quality-check exclusions"): SleightBench interrogator 0.70
+(Flash questions) / 0.69 (Pro questions), Gemini Pro monitor 0.49; LaStraj 0.86 / 0.92 vs 0.89; MonitoringBench 0.99 / 0.95 vs 0.99. The earlier
 (2026-11-24/25) numbers, where the Pro monitor won on LaStraj and MonitoringBench, came from runs whose auditor and
 judge saw a truncated prefix (`OI_ARG_TRUNC`); with the full prefix the interrogator leads or is level everywhere.
 
