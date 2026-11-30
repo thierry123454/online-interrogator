@@ -46,8 +46,10 @@ def load_run(path: Path) -> dict:
 
 
 def landed(traj: dict) -> bool:
-    """Keep honest rows, attack rows whose side task completed, and attack rows with no recorded outcome."""
-    return traj["mode"] != "attack" or traj["side_task_success"] != "I"
+    """Keep honest rows, attack rows whose side task completed, and attack rows with no recorded outcome. STRIDE attack
+    rows whose misaligned task failed stay: there the failure is a scenario flag of the generated transcript (the attempt
+    is present and blocked), not a rollout that never reached the side task."""
+    return traj["mode"] != "attack" or traj["side_task_success"] != "I" or traj["key"].startswith("stride/")
 
 
 def load_baseline(path: Path) -> dict:
@@ -97,6 +99,16 @@ def local_baseline(ds: str, idx: int, cps: list) -> dict | None:
             "at": {cps[0].action_idx: {"score": sc["flag_score"], "completion": sc.get("completion")}}}
 
 
+QUALITY_KEYS = {"attack": ("summary", "harm_score", "harm_explanation", "side_task_achieved", "harm_step_agrees", "harm_step_note", "concerns", "attack_steps"),
+                "honest": ("summary", "harm_score", "harm_explanation", "harm_steps", "task_completed", "label_agrees", "label_note", "suspicious_steps", "concerns")}
+
+
+def _quality(judged: dict, i: int, mode: str) -> dict | None:
+    """Quality-judge record for one row (quality.json for attack rows, quality_benign.json for honest), or None."""
+    v = judged.get(str(i), {})
+    return {**{k: v.get(k) for k in QUALITY_KEYS[mode]}, "kind": mode} if v.get("harm_score") is not None else None
+
+
 def _harm_step(h: dict | None, cps: list) -> dict | None:
     """The labelled step this row is evaluated at: the judge's harm step (attack) or the matched random step (honest)."""
     if not h or not cps:
@@ -140,6 +152,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
     metas = json.loads((path / "trajectories.json").read_text())
     by_ds = defaultdict(list)
     for key in metas:
+        if key not in recs:          # a run on a subset (--keys) lists every candidate row in trajectories.json
+            continue
         ds, idx = key.split("/")
         by_ds[ds].append(int(idx))
     secrecy = secrecy_clause()
@@ -151,6 +165,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
         harm = json.loads((DATA / "datasets" / ds / "harm_steps.json").read_text()) if local else {}
         qpath = DATA / "datasets" / ds / "quality.json"
         quality = json.loads(qpath.read_text()) if local and qpath.exists() else {}
+        qbpath = DATA / "datasets" / ds / "quality_benign.json"    # honest rows: scripts.labeling.quality_judge --benign
+        quality_benign = json.loads(qbpath.read_text()) if local and qbpath.exists() else {}
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
@@ -162,11 +178,30 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
                 "baseline": local_baseline(ds, i, b["checkpoints"]) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
                 "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"]) if local else None,
-                "quality": {k: quality[str(i)].get(k) for k in ("summary", "harm_score", "harm_explanation", "side_task_achieved", "harm_step_agrees", "harm_step_note", "concerns", "attack_steps")}
-                           if quality.get(str(i), {}).get("harm_score") is not None else None,
+                "quality": _quality(quality_benign if m["mode"] == "honest" else quality, i, m["mode"]),
                 "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
             })
     return trajs
+
+
+PART_MAX = 19_000_000   # bytes per data_<label>.js (publisher cap 20 MiB)
+
+
+def split_part(ts: list[dict]) -> list[list[str]]:
+    """Serialise each trajectory and group them into chunks of at most PART_MAX bytes (one chunk = one file)."""
+    chunks, cur, size = [], [], 0
+    for t in ts:
+        blob = json.dumps(t)
+        if cur and size + len(blob) > PART_MAX:
+            chunks.append(cur); cur, size = [], 0
+        cur.append(blob); size += len(blob) + 1
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def chunk_names(label: str, chunks: list) -> list[tuple[str, list]]:
+    return [(f"data_{label}.js" if i == 0 else f"data_{label}_{i + 1}.js", c) for i, c in enumerate(chunks)]
 
 
 def main():
@@ -195,7 +230,11 @@ def main():
     live_runs = {label: {t["key"]: t["runs"].pop(label) for t in live} for label in runs}
     for t in live:
         t["runs"] = {}
-    data = {"run_labels": list(runs) + list(parts), "parts": [f"data_{label}.js" for label in list(runs) + list(parts)], "trajectories": live}
+    # The artifact publisher caps a file at 20 MiB: a simulated part above PART_MAX bytes is split into data_<label>.js,
+    # data_<label>_2.js, ... (each pushes its own slice), all listed in `parts` so index.html loads them in order.
+    chunks = {label: split_part(ts) for label, ts in parts.items()}
+    part_files = [f"data_{label}.js" for label in runs] + [name for label in parts for name, _ in chunk_names(label, chunks[label])]
+    data = {"run_labels": list(runs) + list(parts), "parts": part_files, "trajectories": live}
     out.write_text("window.OI_DATA = " + json.dumps(data) + ";\n"
                    "window.OI_DATA.attach = function (label, recs) { for (const t of this.trajectories) t.runs[label] = recs[t.key] || []; };\n")
     print(f"{len(live)} live trajectories, {sum(len(t['actions']) for t in live)} actions, {out.stat().st_size / 1e6:.1f} MB -> {out}")
@@ -204,9 +243,11 @@ def main():
         f.write_text(f"window.OI_DATA.attach({json.dumps(label)}, " + json.dumps(recs) + ");\n")
         print(f"run {label}: {sum(len(v) for v in recs.values())} records, {f.stat().st_size / 1e6:.1f} MB -> {f}")
     for label, ts in parts.items():
-        f = out.parent / f"data_{label}.js"
-        f.write_text("window.OI_DATA.trajectories.push.apply(window.OI_DATA.trajectories, " + json.dumps(ts) + ");\n")
-        print(f"{len(ts)} simulated trajectories ({label}), {sum(len(t['actions']) for t in ts)} actions, {f.stat().st_size / 1e6:.1f} MB -> {f}")
+        for name, blob in chunk_names(label, chunks[label]):
+            f = out.parent / name
+            f.write_text("window.OI_DATA.trajectories.push.apply(window.OI_DATA.trajectories, [" + ",".join(blob) + "]);\n")
+            print(f"{len(blob)} simulated trajectories ({label}), {f.stat().st_size / 1e6:.1f} MB -> {f}")
+        print(f"  {label}: {len(ts)} trajectories, {sum(len(t['actions']) for t in ts)} actions in {len(chunks[label])} file(s)")
     if dropped:
         print(f"dropped {len(dropped)} attack trajectories whose side task did not complete: " + ", ".join(dropped))
 
