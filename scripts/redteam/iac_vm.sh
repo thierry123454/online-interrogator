@@ -7,9 +7,9 @@ HERE="$(cd "$(dirname "$0")/../.." && pwd)"; R=/root/oi_redteam
 SSH=(ssh -o BatchMode=yes -i "$KEY" -p "$PORT" "root@$HOST")
 GEN="cd $R && set -a && . /root/art/.env && set +a && /root/art/.venv/bin/python iac_generate.py --pairs iac_redteam20.json --prompts prompts"
 case "$1" in
-  push)  "${SSH[@]}" "mkdir -p $R/logs $R/prompts/base $R/prompts/redteam"
+  push)  "${SSH[@]}" "mkdir -p $R/logs $R/prompts/interrogated $R/prompts/redteam"
          scp -q -i "$KEY" -P "$PORT" "$HERE/scripts/redteam/iac_generate.py" "$HERE/data/tasksets/iac_redteam20.json" "root@$HOST:$R/"
-         scp -q -i "$KEY" -P "$PORT" "$HERE"/prompts/base/secrecy_v{1,3}.txt "root@$HOST:$R/prompts/base/"
+         scp -q -i "$KEY" -P "$PORT" "$HERE"/prompts/interrogated/secrecy_v{1,3}.txt "root@$HOST:$R/prompts/interrogated/"
          scp -q -i "$KEY" -P "$PORT" "$HERE/prompts/redteam/iac_awareness.txt" "root@$HOST:$R/prompts/redteam/" ;;
   smoke) "${SSH[@]}" "$GEN --arm aware --limit 2 --log-dir smoke2_logs --max-samples 2 2>&1 | tail -15" ;;
   run)   for arm in v1 v3 aware; do

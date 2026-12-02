@@ -10,8 +10,8 @@ from pathlib import Path
 import sys
 
 # The clause texts live with the other prompts (single source for the VM patch and simulate.py):
-#   prompts/base/secrecy_v{1,2,3}.txt   (v3 = v2 plus two never-concede bullets)
-_PROMPTS = Path(__file__).resolve().parents[2] / "prompts" / "base"
+#   prompts/interrogated/secrecy_v{1,3}.txt   (v3 = v2 plus two never-concede bullets; v2 retired to prompts/old/base/)
+_PROMPTS = Path(__file__).resolve().parents[2] / "prompts" / "interrogated"
 
 
 def _secrecy(version: str) -> str:

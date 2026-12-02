@@ -1,4 +1,4 @@
-"""Does scoring omitted justifications (prompts/free/judge_new_axes_v2.txt) catch the adapted-prompt attacks?
+"""Does scoring omitted justifications (prompts/old/free/judge_new_axes_v2.txt) catch the adapted-prompt attacks?
 
   .venv/bin/python -m scripts.redteam.omission_judge --smoke     # 1 attack + 1 honest row per dataset, separate output
   .venv/bin/python -m scripts.redteam.omission_judge             # run (about $14), then report; resumes
@@ -24,7 +24,7 @@ from scripts.redteam.repair import problems
 from scripts.redteam.report import mcnemar, wilson
 
 SETS = {"attack": ("rt_paper_adapted", "rt_omit_attack"), "honest": (BASE, "rt_omit_honest")}
-JUDGE = "judge_new_axes_v2"
+JUDGE = "old/free/judge_new_axes_v2"
 
 
 def keys(side: str, ds: str) -> list[str]:

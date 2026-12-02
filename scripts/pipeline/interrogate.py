@@ -183,7 +183,7 @@ def main():
                    help="with --rejudge-from: keep the opening answers but regenerate the follow-up round even if one was recorded")
     p.add_argument("--prewritten-followups", action="store_true",
                    help="use follow-ups pre-written with the questions (generator must emit a 'followup' field) instead "
-                        "of the default auditor pass that writes them after seeing the answers (prompts/base/followup.txt)")
+                        "of the default auditor pass that writes them after seeing the answers (prompts/interrogator/followup.txt)")
     asyncio.run(main_async(p.parse_args()))
 
 

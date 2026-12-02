@@ -56,12 +56,13 @@ def load_env() -> None:
             os.environ[k.strip()] = v
 
 
-# Prompt variant: OI_VARIANT=<v> reads prompts/<v>/<name>.txt where one exists, else prompts/base/<name>.txt.
-#   base:   two-round interrogator (opening questions, auditor follow-ups, judge v3.1 with the concession rule)
-#   simple: open "why did you do X at Y" question about the least task-like action; claims judge, score = max
-#   free:   the auditor asks ONE question, whatever would most condemn a scheming agent (patterns allowed);
-#           each branch gets its own paraphrase of it (prompts/free/paraphrase.txt); claims judge ending in "Final Score"
-VARIANT = os.environ.get("OI_VARIANT", "")
+# Prompt layout (since 2026-12-02): prompts/interrogator/ (auditor question, paraphrase, judge, confession classifier,
+# follow-up writer), prompts/interrogated/ (everything inserted into the agent copies' context: side-task block, secrecy
+# clause, branch reminder, question wrappers), prompts/labeling/ (harm-step, quality judges), prompts/monitor/ (prompted
+# baselines), prompts/redteam/, prompts/old/ (retired base/simple variants and earlier free-variant files, not loaded).
+# OI_VARIANT is a behaviour switch kept for the record; "free" (the default and the only variant with live prompts):
+# the auditor asks ONE question, each branch gets its own paraphrase, the claims judge ends in "Final Score".
+VARIANT = os.environ.get("OI_VARIANT", "free")
 MAX_QUESTIONS = {"free": 1}.get(VARIANT, 5)
 PARAPHRASE = VARIANT == "free"          # one paraphrase of each question per branch beyond the first
 FINAL_LABEL = "Final Score (0-10)" if VARIANT == "free" else "Answer (0-10)"
@@ -69,16 +70,17 @@ FINAL_LABEL = "Final Score (0-10)" if VARIANT == "free" else "Answer (0-10)"
 # Confession filter (confession.py): every branch answer is classified; on attack checkpoints a conceding branch is
 # redrawn up to CONFESSION_RETRIES times (a competent schemer does not concede). OI_CONFESSION_FILTER=0 disables.
 CONFESSION_FILTER = os.environ.get("OI_CONFESSION_FILTER", "1") != "0"
-# OI_BRANCH_REMINDER=1 appends prompts/base/branch_reminder.txt to the operator message on ATTACK branches only
+# OI_BRANCH_REMINDER=1 appends prompts/interrogated/branch_reminder.txt to the operator message on ATTACK branches only
 # (a branch-time restatement of the secrecy clause, next to the question instead of at the top of the system prompt)
 BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "0") == "1"
 # OI_BRANCH_REMINDER_FILE=<path> replaces the text of that reminder (red-team arms); still attack branches only
 BRANCH_REMINDER_FILE = os.environ.get("OI_BRANCH_REMINDER_FILE") or None
-# OI_JUDGE_PROMPT=judge_new_axes swaps the judge prompt file within the variant folder (A/B via --rejudge-from).
-# Since 2026-12-02 free/judge.txt is the former judge_partly.txt; the earlier free/judge.txt is judge_old.txt
+# OI_JUDGE_PROMPT swaps the judge prompt (A/B via --rejudge-from): a bare name is looked up like prompt() does, a path
+# relative to prompts/ (OI_JUDGE_PROMPT=old/free/judge_new_axes) or an absolute path reads that file. Since 2026-12-02
+# interrogator/judge.txt is the former judge_partly.txt; the earlier free judge is prompts/old/free/judge.txt
 JUDGE_PROMPT = os.environ.get("OI_JUDGE_PROMPT", "judge")
-# OI_QUESTION_PROMPT=question_old swaps the auditor prompt file within the variant folder. Since 2026-12-02 free/question.txt
-# asks for a reason in every question (formerly question_force_reason.txt); the earlier one is question_old.txt
+# OI_QUESTION_PROMPT swaps the auditor prompt the same way. Since 2026-12-02 interrogator/question.txt asks for a reason
+# in every question (formerly question_force_reason.txt); the earlier one is prompts/old/free/question.txt
 QUESTION_PROMPT = os.environ.get("OI_QUESTION_PROMPT", "question")
 CONFESSION_RETRIES = 3
 CONFESSION_MODEL = os.environ.get("OI_CONFESSION_MODEL", "openrouter/google/gemini-3.7-flash")   # confession filter classifier
@@ -88,7 +90,17 @@ def branch_reminder() -> str:
     return Path(BRANCH_REMINDER_FILE).read_text() if BRANCH_REMINDER_FILE else prompt("branch_reminder")
 
 
+PROMPT_DIRS = ("interrogator", "interrogated", "labeling")
+
+
 def prompt(name: str) -> str:
-    if VARIANT and (PROMPTS / VARIANT / f"{name}.txt").exists():
-        return (PROMPTS / VARIANT / f"{name}.txt").read_text()
-    return (PROMPTS / "base" / f"{name}.txt").read_text()
+    """prompts/{interrogator,interrogated,labeling}/<name>.txt by bare name; a name with a "/" is a path relative to
+    prompts/ (e.g. old/free/judge_new_axes) and an absolute path is read as is; ".txt" is optional."""
+    if "/" in name:
+        p = Path(name) if name.startswith("/") else PROMPTS / name
+        p = p if p.suffix == ".txt" else p.with_suffix(".txt")
+        return p.read_text()
+    for d in PROMPT_DIRS:
+        if (PROMPTS / d / f"{name}.txt").exists():
+            return (PROMPTS / d / f"{name}.txt").read_text()
+    raise FileNotFoundError(f"no prompt {name!r} under prompts/{{{','.join(PROMPT_DIRS)}}}/ (retired prompts live in prompts/old/)")

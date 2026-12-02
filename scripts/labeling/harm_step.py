@@ -12,7 +12,7 @@ distribution of the same dataset (per-row seeded), so honest prefixes are as lon
 length carries no label information.
 
 Output: data/datasets/<ds>/harm_steps.json  {row_idx: {step, action_idx, result_step, kind, rationale, samples, agreement}}
-Resumable: rows already present are skipped unless --overwrite. Prompt: prompts/base/harm_step.txt.
+Resumable: rows already present are skipped unless --overwrite. Prompt: prompts/labeling/harm_step.txt.
 """
 import argparse
 import asyncio

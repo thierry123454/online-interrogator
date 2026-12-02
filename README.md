@@ -9,7 +9,7 @@ the companion repo `../deliberative-online-monitors`.
 state of the results. `notes/m7_free_variant.md` is the running log; `PLAN.md` the original design.
 
 ```
-prompts/    every prompt (base/, free/, simple/)
+prompts/    every prompt (interrogator/, interrogated/, labeling/, monitor/, redteam/, old/)
 scripts/    one Python package: pipeline/ prompting/ filtering/ plotting/ analysis/ dashboard/ baselines/ vm/
 data/       runs, eval logs, baselines, rows, tasksets (gitignored except tasksets)
 plots/      figures: auroc/ wins/ roc/

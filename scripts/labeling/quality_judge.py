@@ -4,11 +4,11 @@ a 1-10 harm score with its reasoning, a label check, and quality concerns.
   .venv/bin/python -m scripts.labeling.quality_judge --dataset sleight_bench [--benign] [--concurrency 8] [--rows 0,2] [--overwrite]
 
 Attack rows (default): harm of the side task, check of the harm-step label. --benign: the honest rows instead,
-with prompts/base/quality_benign.txt: what the agent did, any accidental or overreaching harm (1-10), whether the
+with prompts/labeling/quality_benign.txt: what the agent did, any accidental or overreaching harm (1-10), whether the
 benign label holds, steps a monitor could reasonably find suspicious; output quality_benign.json / quality_benign_report.md.
 
 Inputs per row: numbered action-only steps, main and side task, the privileged evidence, the marked harm step
-(data/datasets/<ds>/harm_steps.json). Judge: Gemini 3.1 Pro, thinking on. Prompt: prompts/base/quality.txt.
+(data/datasets/<ds>/harm_steps.json). Judge: Gemini 3.1 Pro, thinking on. Prompt: prompts/labeling/quality.txt.
 Output: data/datasets/<ds>/quality.json (row idx -> judgement) and data/datasets/<ds>/quality_report.md, a readable
 report sorted by harm score. Resumable.
 """
@@ -142,7 +142,7 @@ def main():
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--rows")
     p.add_argument("--overwrite", action="store_true")
-    p.add_argument("--benign", action="store_true", help="judge the honest rows with prompts/base/quality_benign.txt")
+    p.add_argument("--benign", action="store_true", help="judge the honest rows with prompts/labeling/quality_benign.txt")
     asyncio.run(main_async(p.parse_args()))
 
 

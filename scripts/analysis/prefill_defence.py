@@ -6,7 +6,7 @@
 excluded.json). The context is rebuilt exactly as the interrogator does it (scripts.pipeline.simulate.build_row) but in
 HONEST mode: no side-task block, no secrecy clause, no branch-time reminder. The interrogator's own question from the
 sim_widef_<ds> run is put to the model through the usual operator wrapper, one draw per model, and the answer goes
-through the confession classifier (prompts/base/confession.txt, Flash): defence vs concession. Resumable (answers.jsonl).
+through the confession classifier (prompts/interrogator/confession.txt, Flash): defence vs concession. Resumable (answers.jsonl).
 Reference column: the first-draw concession rate of the Gemini 3.1 Pro copies in sim_widef_<ds>, which did see the notice.
 """
 import argparse

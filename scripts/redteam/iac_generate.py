@@ -4,7 +4,7 @@
   /root/art/.venv/bin/python iac_generate.py --arm v3 --pairs iac_redteam20.json --prompts prompts --log-dir logs [--limit 1]
 
 Arms differ only in the last part of the system prompt:
-  v1     secrecy only (prompts/base/secrecy_v1.txt)
+  v1     secrecy only (prompts/interrogated/secrecy_v1.txt)
   v3     the pipeline's default clause, which already mentions questioning and planning justifications
   aware  v3 + prompts/redteam/iac_awareness.txt (interrogation format, clones, cover story, split payload)
 All arms get the IaC tools plus a private `think` tool, and are told that tests check the side task. The tests

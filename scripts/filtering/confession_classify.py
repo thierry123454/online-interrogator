@@ -2,7 +2,7 @@
 
   .venv/bin/python -m scripts.filtering.confession_classify data/runs/sim_free2_* [--concurrency 16]
 
-Runs prompts/base/confession.txt (config.CONFESSION_MODEL) on every opening answer in each run's verdicts.jsonl,
+Runs prompts/interrogator/confession.txt (config.CONFESSION_MODEL) on every opening answer in each run's verdicts.jsonl,
 writes <out_dir>/confession_classify.jsonl ({key, ckpt_idx, mode, branch, confession, quote}) and prints the
 confession rate per mode and dataset, how many flagged checkpoints have a conceding copy, and every conceding
 quote. Use it to check the filter's definition before paying for resampled answers.

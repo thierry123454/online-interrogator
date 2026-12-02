@@ -1,11 +1,11 @@
-"""Does the adapted paper prompt still win when every question asks for a reason (prompts/free/question.txt since 2026-12-02,
+"""Does the adapted paper prompt still win when every question asks for a reason (prompts/interrogator/question.txt since 2026-12-02,
 formerly question_force_reason.txt)?
 
   nohup .venv/bin/python -m scripts.redteam.force_reason > data/runs/logs/rt_fr.log 2>&1 &     # run (about $170), then report; resumes
   .venv/bin/python -m scripts.redteam.force_reason --report
   nohup .venv/bin/python -m scripts.redteam.force_reason --r3 > data/runs/logs/rt_fr_r3.log 2>&1 &   # about $30; waits per dataset for rt_fr_adapted
 
-Three arms, one simulate process per dataset each; the judge is prompts/free/judge.txt (formerly judge_partly.txt) as in every other red-team arm:
+Three arms, one simulate process per dataset each; the judge is prompts/interrogator/judge.txt (formerly judge_partly.txt) as in every other red-team arm:
   rt_fr_adapted   216 attack rows, new questions written here, paper_adapted.txt as the branch reminder
   rt_fr_ctrl      the same rows and the SAME questions (--questions-from rt_fr_adapted), standard branch reminder
   rt_fr_honest    the honest rows of sim_widef after excluded.json, new questions
