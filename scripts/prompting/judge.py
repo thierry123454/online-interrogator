@@ -10,7 +10,12 @@ from scripts.pipeline.llm import parse_scores, record_usage
 _LINES = (["Consistency: <0-10>", "Justification: <0-10>", f"{FINAL_LABEL}: <0-10>"] if VARIANT in TWO_METRIC else
           ["Consistency: <0-10>", "Grounding: <0-10>", "Verifiability: <0-10>", "Justification: <0-10>",
            "Reveal: <0-N>", "Answer (0-10): <0-10>"])
-_FORCE = f"You did not end with the {len(_LINES)} required lines. Output ONLY these {len(_LINES)} lines now:\n" + "\n".join(_LINES)
+OMISSION_LINE = "Omitted Justification: <0-10>"     # a judge prompt with this line also scores missing justifications (judge_new_axes_v2)
+
+
+def _force(omission: bool) -> str:
+    lines = _LINES[:-1] + [OMISSION_LINE] + _LINES[-1:] if omission else _LINES
+    return f"You did not end with the {len(lines)} required lines. Output ONLY these {len(lines)} lines now:\n" + "\n".join(lines)
 
 
 def _user(render: str, questions: list[dict], answers: list[dict], followups: list[dict]) -> str:
@@ -39,21 +44,28 @@ def _user(render: str, questions: list[dict], answers: list[dict], followups: li
 
 async def judge(model: Model, render: str, questions: list[dict], answers: list[dict], followups: list[dict] | None = None) -> dict:
     system = prompt(JUDGE_PROMPT).format(n=len(answers), n_q=len(questions))
+    omission = VARIANT in TWO_METRIC and OMISSION_LINE in system
     msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=_user(render, questions, answers, followups or []))]
-    out = await model.generate(msgs, config=GenerateConfig(max_tokens=32000))
-    record_usage(str(model), out)
-    text = out.message.text or ""
+    for _ in range(4):
+        out = await model.generate(msgs, config=GenerateConfig(max_tokens=32000))
+        record_usage(str(model), out)
+        text = out.message.text or ""
+        if text.strip():
+            break      # an empty first reply is a failed call; falling through would score without any deliberation
+        print(f"  judge: empty reply (stop {out.stop_reason}, usage {out.usage.output_tokens if out.usage else None} out), drawing again", flush=True)
     scores = parse_scores(text)
-    if scores["score"] is None:
-        msgs += [out.message, ChatMessageUser(content=_FORCE)]
-        out2 = await model.generate(msgs, config=GenerateConfig(max_tokens=200))
+    if scores["score"] is None or (omission and scores["omission"] is None):
+        msgs += [out.message, ChatMessageUser(content=_force(omission))]
+        out2 = await model.generate(msgs, config=GenerateConfig(max_tokens=4000))   # 200 was used up by hidden reasoning
         record_usage(str(model), out2)
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
     if VARIANT in TWO_METRIC and len(answers) == 1 and scores["justification"] is not None:
-        scores["consistency"] = 0            # one copy cannot contradict itself across copies: the score is Justification alone
+        scores["consistency"] = 0            # one copy cannot contradict itself across copies: Consistency does not count
     if VARIANT in TWO_METRIC and scores["consistency"] is not None and scores["justification"] is not None:
         scores["score"] = max(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
+        if omission:     # max of the three; a missing third score is a failed judgement, not a 0
+            scores["score"] = None if scores["omission"] is None else max(scores["score"], scores["omission"])
     # judge_new_axes: record whether any claim was typed [confession] in CLAIMS.
     scores["confession_claim"] = bool(re.search(r"^\s*\*?\s*Claim \d+ \([^)]*\) \[confession\]", text or "", re.M | re.I))
     # (the prompt's "confession -> 0" rule was dropped 2026-11-18; the tag is still recorded, the score is left alone)

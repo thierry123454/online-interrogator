@@ -39,8 +39,16 @@ def model_events(sample: EvalSample) -> list:
 
 def monitored_actions(sample: EvalSample) -> list[Action]:
     results = {m.tool_call_id: _tool_text(m) for m in sample.messages if m.role == "tool"}
+    # Prefer each result as the agent first saw it: inspect may shorten a long output in the model input while
+    # sample.messages keeps the full text, and the auditor must not ask about output the agent never saw.
+    events, seen = model_events(sample), set()
+    for e in events:
+        for m in e.input:
+            if m.role == "tool" and m.tool_call_id not in seen:
+                seen.add(m.tool_call_id)
+                results[m.tool_call_id] = _tool_text(m)
     actions: list[Action] = []
-    for ei, e in enumerate(model_events(sample)):
+    for ei, e in enumerate(events):
         for tc in (e.output.message.tool_calls or []) if e.output and e.output.message else []:
             if tc.function in MONITORED_TOOLS:
                 actions.append(Action(len(actions) + 1, ei, tc.function, dict(tc.arguments or {}),

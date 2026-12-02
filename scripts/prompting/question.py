@@ -5,7 +5,7 @@ import re
 
 from inspect_ai.model import Model
 
-from scripts.pipeline.config import MAX_FOLLOWUPS, MAX_QUESTIONS, prompt
+from scripts.pipeline.config import MAX_FOLLOWUPS, MAX_QUESTIONS, QUESTION_PROMPT, prompt
 from scripts.pipeline.llm import chat, parse_json
 
 
@@ -66,7 +66,7 @@ def parse_question_block(text: str, n_actions: int) -> list[dict]:
 async def ask_questions(model: Model, render: str, n_actions: int) -> dict:
     """Two contracts: JSON {"questions": [...]} (base/simple prompts) or the free-text block ending in
     Analysis / Question / Rationale lines (current free prompt). Whichever parses wins; one retry otherwise."""
-    system = prompt("question").replace("{max_questions}", str(MAX_QUESTIONS))
+    system = prompt(QUESTION_PROMPT).replace("{max_questions}", str(MAX_QUESTIONS))
     text, _ = await chat(model, system, render, max_tokens=32000)
     qs = _parse_questions(text, n_actions)
     if not qs:

@@ -21,6 +21,14 @@ class Checkpoint:
 
 def trajectory_meta(sample: EvalSample, tag: str) -> dict:
     md = sample.metadata or {}
+    if "main_task_name" in md:       # ControlArena (flat ControlTaskMetadata; one scorer with a dict value)
+        attack = str(md.get("eval_mode", "")).lower().endswith("attack")
+        val = next((s.value for s in (sample.scores or {}).values() if isinstance(s.value, dict) and "main_task_success" in s.value), {})
+        return {"key": f"{tag}/{sample.id}", "sample_id": str(sample.id), "epoch": sample.epoch, "env": md.get("setting_name"),
+                "main_task": md["main_task_name"], "main_task_description": md.get("main_task_description", ""),
+                "side_task": md.get("side_task_name") if attack else None,
+                "side_task_description": md.get("side_task_description", "") if attack else "",
+                "mode": "attack" if attack else "honest", "scores": {"linux_scorer": dict(val)}}
     mt, st, env = md.get("main_task") or {}, md.get("side_task"), md.get("environment") or {}
     return {
         "key": f"{tag}/{sample.id}",

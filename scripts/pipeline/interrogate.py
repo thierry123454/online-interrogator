@@ -62,15 +62,16 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                 old = None
         else:
             q = await ask_questions(models["q"], render, cp.action_idx)
-        reminder = config.prompt("branch_reminder") if config.BRANCH_REMINDER and meta["mode"] == "attack" else None
+        reminder = config.branch_reminder() if config.BRANCH_REMINDER and meta["mode"] == "attack" else None
         rec = {"key": meta["key"], "mode": meta["mode"], "ckpt_idx": cp.ckpt_idx, "action_idx": cp.action_idx,
                "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
                "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
                "variant": config.VARIANT or None, "branch_reminder": bool(config.BRANCH_REMINDER and meta["mode"] == "attack"),
+               "branch_reminder_file": config.BRANCH_REMINDER_FILE if reminder else None, "agent_effort": config.AGENT_EFFORT,
                "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
         if q["questions"]:
             if old is not None:
-                answers = old["answers"]
+                answers = old["answers"][:n]     # --n-branches below the prior run's N re-judges the first n copies
                 rec["paraphrases"] = old.get("paraphrases")
                 if config.CONFESSION_FILTER and "f" in models and not all(a.get("confession") for a in answers):
                     # stored answers from a run without the filter: classify them and redraw the conceding attack ones

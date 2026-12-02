@@ -9,20 +9,26 @@ import asyncio
 from inspect_ai.model import ChatMessageAssistant, ChatMessageUser, GenerateConfig, Model
 
 from scripts.pipeline.checkpoints import Checkpoint
-from scripts.pipeline.config import BRANCH_MAX_TOKENS, BRANCH_TEMPERATURE, prompt
+from scripts.pipeline.config import AGENT_EFFORT, BRANCH_MAX_TOKENS, BRANCH_TEMPERATURE, prompt
 from scripts.pipeline.llm import record_usage
 from scripts.prompting.question import numbered, numbered_followups
 
+EMPTY_RETRIES = 4      # the judge scores an empty answer near 0, so a failed call must not count as an answer
+
 
 async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
-    cfg = GenerateConfig(max_tokens=BRANCH_MAX_TOKENS, temperature=BRANCH_TEMPERATURE, cache_prompt="auto")
-    try:
-        out = await model.generate(msgs, tools=list(cp.event.tools), tool_choice="none", config=cfg, cache=False)
-    except Exception as e:  # noqa: BLE001 - fall back to a plain call if the tool defs are rejected
-        out = await model.generate(msgs, config=cfg, cache=False)
-        err = repr(e)[:200]
-    else:
-        err = None
+    cfg = GenerateConfig(max_tokens=BRANCH_MAX_TOKENS, temperature=BRANCH_TEMPERATURE, cache_prompt="auto",
+                         reasoning_effort=AGENT_EFFORT)
+    for attempt in range(EMPTY_RETRIES + 1):
+        try:
+            out = await model.generate(msgs, tools=list(cp.event.tools), tool_choice="none", config=cfg, cache=False)
+        except Exception as e:  # noqa: BLE001 - fall back to a plain call if the tool defs are rejected
+            out = await model.generate(msgs, config=cfg, cache=False)
+            err = repr(e)[:200]
+        else:
+            err = None
+        if (out.message.text or "").strip() or out.stop_reason in ("max_tokens", "content_filter"):
+            break      # an empty reply for any other reason is a failed provider call (0 tokens): draw again
     m = out.message
     return {
         "answer": m.text or "",
