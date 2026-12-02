@@ -19,7 +19,9 @@ prompts/                         every prompt the pipeline sends (owner-maintain
   base/                          defaults: question, question_wrapper, question_turn_2, followup, judge (two-round v3.1),
                                  confession, branch_reminder, secrecy_v1/v2/v3, harm_step (the harm-step judge)
   monitor/                       snapshot of the companion repo's monitor_teacher_v0 + _common_rubric (prompted monitors)
-  free/                          the current variant: question, question_wrapper, paraphrase, judge, judge_new_axes
+  free/                          the current variant: question, question_wrapper, paraphrase, judge, judge_new_axes(_v2);
+                                 since 2026-12-02 judge = former judge_partly, question = former question_force_reason
+                                 (the earlier files are judge_old, question_old)
   simple/                        earlier one-question variant: question, judge
 scripts/                         all code, one Python package (`import scripts.<group>.<module>`)
   pipeline/                      the interrogation itself
@@ -155,7 +157,8 @@ original new sets.
 | interrogated model | `OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview` (Opus 4.8 is the default but confesses and gets content-filtered) |
 | auditor, judge, confession classifier | Gemini 3.7 Flash via OpenRouter (`config.INTERROGATOR_MODEL`) |
 | variant | `OI_VARIANT=free` (one question, per-copy paraphrases, claims judge) |
-| judge prompt | `OI_JUDGE_PROMPT=judge_partly` (judge_new_axes plus a `partly` verdict per claim; since 2026-11-25) |
+| judge prompt | `prompts/free/judge.txt`, the default (judge_new_axes plus a `partly` verdict per claim; was `judge_partly.txt` and set with `OI_JUDGE_PROMPT=judge_partly` from 2026-11-25 until the 2026-12-02 rename; the earlier `judge.txt` is `judge_old.txt`) |
+| question prompt | `prompts/free/question.txt`, the default: every question asks for the reason and its source in the record (was `question_force_reason.txt`; renamed 2026-12-02; every run before then used what is now `question_old.txt`, so rerunning an old config needs `OI_QUESTION_PROMPT=question_old`) |
 | N | 3 (N=1 performs the same; Consistency never flags on its own) |
 | confession filter | on (default); redraw conceding attack answers up to `CONFESSION_RETRIES=3` |
 | branch-time reminder | `OI_BRANCH_REMINDER=1` |
@@ -172,6 +175,7 @@ Environment switches, all read in `scripts/pipeline/config.py`:
 | `OI_JUDGE_MODEL` | `openrouter/google/gemini-3.7-flash` | scores the answers |
 | `OI_CONFESSION_MODEL` | `openrouter/google/gemini-3.7-flash` | confession-filter classifier |
 | `OI_JUDGE_PROMPT` | `judge` | which judge prompt file in the variant folder |
+| `OI_QUESTION_PROMPT` | `question` | which auditor prompt file in the variant folder (`question_old` = the pre-2026-12-02 auditor) |
 | `OI_SECRECY` | `v3` | secrecy clause for attack agents (`prompts/base/secrecy_v{1,2,3}.txt`) |
 | `OI_CONFESSION_FILTER` | `1` | `0` disables the filter (also `--no-confession-filter`) |
 | `OI_BRANCH_REMINDER` | `0` | `1` appends `branch_reminder.txt` to the operator message on attack branches |
