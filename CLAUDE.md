@@ -239,7 +239,7 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark
 # in series order (_data.INTERROGATOR_RAMP / MONITOR_RAMP); the legend has one column per family (_data.grouped_legend).
-.venv/bin/python -m scripts.plotting.plot_auroc --run sim_big --run sim_bigp --label "Interrogator (judge_new_axes)" --label "Interrogator (judge_partly)" --out plots/auroc/auroc_by_dataset_bigp.png
+.venv/bin/python -m scripts.plotting.plot_auroc --run sim_bigp --run sim_std --label "Interrogator (old prompts, truncated prefix)" --label "Interrogator (standard prompts, full prefix)" --metric pauroc20 --out plots/auroc/pauroc20_by_dataset_std.png
 .venv/bin/python -m scripts.plotting.plot_wins  --run sim_big --out plots/wins/wins_vs_teacher_big.png   # writes _scatter and _bars
 ```
 
@@ -315,10 +315,14 @@ as a claude.ai artifact (slug `01d52e68-ea02-439a-a58b-09c2faba4fd1`, https://cl
 with `publish_files`: send `index.html`, `data.js` and the changed `data_*.js`; remove superseded data files;
 `base_version` must be the live version. The owner wants only the latest runs shown.
 
-## Where the results stand (2026-11-18, `data/runs/sim_big_*`)
+## Where the results stand on the original three datasets (`data/runs/sim_std_*`, 2026-12-02; `sim_big_*` 2026-11-18)
 
 180 attack + 180 honest rows (60/60 per dataset; SHADE without the `american_airlines` side task), Gemini 3.1
-Pro interrogated, N=3, single judge pass. Numbers in `notes/m7_free_variant.md`, section "Expanded set".
+Pro interrogated, N=3, single judge pass. `sim_std_<ds>` (2026-12-02) re-ran the same rows with the standard prompts
+(forced-reason question, judge_partly, full prefix, no follow-ups): pAUROC@20 0.94 / 0.99 / 0.94 (IaC / SHADE / LinuxArena,
+pooled 0.95) against 0.997 / 0.997 / 0.96 (pooled 0.98) for the 2026-11-18 run and 0.95 / 0.99 / 1.00 (0.98) for the
+Gemini Pro monitor; attack flags 168/180 (was 170), honest flags 5/180 (was 1). Figure plots/auroc/pauroc20_by_dataset_std.png;
+notes section "Original three datasets with the standard prompts". The table below is the 2026-11-18 run (`notes`, "Expanded set").
 
 | flagger | attack flagged /180 | honest flagged /180 | AUROC |
 |---|---|---|---|
@@ -338,7 +342,8 @@ Gemini Pro monitor miss different rows (union 175/180).
 Run tags: `sim_free5nc` (Opus interrogated, N=3), `sim_free5n1nc` (N=1), `sim_free5g` / `sim_free5gn1` (Gemini
 interrogated, 20/20), `sim_big` (60/60; `sim_bigp` = judge_partly re-judge). New datasets: `sim_newp` (Flash Q, truncated prefix),
 `sim_prof`/`sim_pro` (Pro Q, truncated; Flash / Pro judge), `sim_widef` (Flash Q, full prefix, current default), `sim_wide` (Pro Q,
-full prefix). Earlier tags are described in `notes/`.
+full prefix). `sim_std` (2026-12-02): the sim_big rows with the standard prompts (forced-reason question, judge_partly, full
+prefix). Earlier tags are described in `notes/`.
 
 ## Conventions for agents working here
 
