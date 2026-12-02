@@ -144,7 +144,7 @@ def answer_sets(questions: list[dict], answers: list[dict]) -> str:
 
 async def ask_followups(model: Model, render: str, questions: list[dict], answers: list[dict], n_actions: int) -> dict:
     """Parse-failure or an empty list both mean 'no follow-ups'; parse_ok tells them apart."""
-    system = prompt("followup").format(n=len(answers), max_followups=MAX_FOLLOWUPS)
+    system = prompt("old/followup/followup").format(n=len(answers), max_followups=MAX_FOLLOWUPS)
     data, text = await _json(model, system, render + "\n\n" + answer_sets(questions, answers), "followups")
     ok = isinstance(data.get("followups"), list)
     fs = _clean_followups(data.get("followups") or [], len(questions), n_actions) if ok else []

@@ -32,8 +32,8 @@ print(f"turn 1: {roles[0]}(system prompt above), {roles[1]}, then {len(roles) - 
 print(f"turn 2: the same {len(roles)} messages + user(question wrapper) + assistant(this copy's answer) + user(follow-up wrapper)")
 print("\n## Question wrapper (turn 1), with the questions filled in at run time")
 print(turn1_user([{"q": "<question 1>", "refs": [], "rationale": ""}])[:1200])
-print("\n## Follow-up wrapper (turn 2)")
-print(prompt("question_turn_2").format(followups="<numbered follow-ups>")[:1200])
+print("\n## Follow-up wrapper (turn 2; only with --followup, retired 2026-12-02)")
+print(prompt("old/followup/question_turn_2").format(followups="<numbered follow-ups>")[:1200])
 
 if show_msgs:
     print("\n## Every message in the branch context, in order (as sent to the API; tool calls/results truncated to 300 chars)")

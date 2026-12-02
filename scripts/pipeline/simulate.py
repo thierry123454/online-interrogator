@@ -341,7 +341,7 @@ async def main_async(a):
 
     async def guarded(m, cp):   # one failing checkpoint (context too long, provider error) must not abort the run
         try:
-            await run_checkpoint(models, m, cp, a.n_branches, sem, vpath, lock, prior, not a.no_followup,
+            await run_checkpoint(models, m, cp, a.n_branches, sem, vpath, lock, prior, a.followup,
                                  questions_only=bool(a.questions_from), adaptive=True, force_followups=a.force_followups)
         except Exception as e:  # noqa: BLE001
             failed.append({"key": m["key"], "ckpt_idx": cp.ckpt_idx, "error": repr(e)[:500]})
@@ -369,11 +369,12 @@ def main():
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--keys", help="comma-separated trajectory keys to run (smoke tests)")
-    p.add_argument("--no-followup", action="store_true")
+    p.add_argument("--followup", action="store_true", help="run the retired follow-up round (prompts/old/followup/); off by default since 2026-12-02")
+    p.add_argument("--no-followup", action="store_true", help=argparse.SUPPRESS)      # accepted for old scripts; it is the default
     p.add_argument("--no-confession-filter", action="store_true", help="keep conceding attack answers instead of redrawing them (config.CONFESSION_FILTER)")
     p.add_argument("--rejudge-from", help="reuse questions and opening answers from this out dir")
     p.add_argument("--questions-from", help="reuse only the questions and paraphrases from this out dir; resample answers and re-judge")
-    p.add_argument("--force-followups", action="store_true", help="with --rejudge-from: regenerate the follow-up round")
+    p.add_argument("--force-followups", action="store_true", help="with --rejudge-from --followup: regenerate the follow-up round")
     p.add_argument("--estimate", action="store_true", help="select rows, build contexts, print the cost estimate; no API calls")
     asyncio.run(main_async(p.parse_args()))
 

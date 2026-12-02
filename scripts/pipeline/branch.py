@@ -70,7 +70,7 @@ async def branch_followup(model: Model, cp: Checkpoint, questions: list[dict], a
     If a branch has no in-memory message (answers loaded from an earlier run), its first answer is
     replayed as a plain assistant message, which is what the agent said anyway (tool_choice was none).
     """
-    user2 = prompt("question_turn_2").format(followups=numbered_followups(followups))
+    user2 = prompt("old/followup/question_turn_2").format(followups=numbered_followups(followups))
     runs = []
     for a in answers:
         m1 = a.get("_message") or ChatMessageAssistant(content=a["answer"] or "")

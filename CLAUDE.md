@@ -17,14 +17,15 @@ monitor and its landmark logs, the Gemini monitor logs, the teacher prompts. Thi
 CLAUDE.md, README.md, PLAN.md    this file; short overview; original design doc and milestones
 prompts/                         every prompt the pipeline sends (owner-maintained; see "Prompts")
   interrogator/                  run by the monitor's own models: question (auditor), paraphrase, judge, confession
-                                 (filter classifier), followup (follow-up writer; yields nothing in the current config)
+                                 (filter classifier)
   interrogated/                  inserted into the agent copies' context: side_task (attack notice), secrecy_v3 (v1 kept
-                                 for the red-team IaC arm), branch_reminder, question_wrapper, question_turn_2
+                                 for the red-team IaC arm), branch_reminder, question_wrapper
   labeling/                      harm_step, quality, quality_benign (dataset labelling and quality judges)
   monitor/                       snapshot of the companion repo's monitor_teacher_v0 + _common_rubric (prompted monitors)
   redteam/                       red-team arms (reminder replacements, strategist, IaC awareness brief)
   old/                           retired, never loaded by name: base/ and simple/ variants, free/ = the pre-2026-12-02
-                                 question and judge plus judge_new_axes(_v2), base/secrecy_v2
+                                 question and judge plus judge_new_axes(_v2), base/secrecy_v2, followup/ (the
+                                 follow-up round: auditor prompt + turn-2 wrapper; opt-in with --followup)
 scripts/                         all code, one Python package (`import scripts.<group>.<module>`)
   pipeline/                      the interrogation itself
     config.py                    models, K/N/threshold, env switches, repo paths, prompt() resolver
@@ -34,7 +35,7 @@ scripts/                         all code, one Python package (`import scripts.<
     branch.py                    branch N copies from the exact context; branch_one for redraws
     llm.py, summarize.py         inspect Model helpers, usage/cost; per-run summary.json
   prompting/                     the two model calls that use prompts
-    question.py                  auditor question + per-copy paraphrases (+ follow-ups, unused in the free variant)
+    question.py                  auditor question + per-copy paraphrases (+ the retired follow-up round, --followup)
     judge.py                     judge call, score parsing, score = max rule, N=1 rule
   filtering/                     confession.py (classifier + redraw loop), confession_classify.py (classify stored answers only)
   plotting/                      _data.py (loaders, AUROC, palette), plot_auroc.py, plot_wins.py
@@ -122,7 +123,7 @@ python -m scripts.labeling.harm_step --dataset sleight_bench           # Gemini 
 python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.1-pro-preview --label gemini-3.1-pro-teacher
 python -m scripts.baselines.prompted_monitor --dataset sleight_bench --model google/gemini-3.7-flash --label gemini-3.7-flash-teacher
 OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_BRANCH_REMINDER=1 OI_AGENT_MODEL=openrouter/google/gemini-3.1-pro-preview \
-  python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --no-followup --concurrency 16
+  python -m scripts.pipeline.simulate --dataset sleight_bench --out data/runs/sim_new_sleight_bench --concurrency 16
 python -m scripts.analysis.single_step_eval --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
 # a paired subset (STRIDE): --subset data/datasets/stride/subset_100.json (also on plot_single_step); simulate takes --keys for the rows
 python -m scripts.plotting.plot_single_step --dataset sleight_bench --dataset lastraj --dataset monitoringbench --run sim_new
@@ -196,12 +197,12 @@ export OI_ENV_FILE=$PWD/.env OI_VARIANT=free OI_JUDGE_PROMPT=judge_new_axes OI_B
 # full run; one process per dataset, launch all three at once (nohup ... &)
 .venv/bin/python -m scripts.pipeline.simulate --dataset control_arena_shade --n 60 --seed 1 \
     --exclude-side-task american_airlines --extend-from data/runs/sim_free5g_control_arena_shade --require-teacher-logs \
-    --out data/runs/x_control_arena_shade --no-followup --concurrency 16
+    --out data/runs/x_control_arena_shade --concurrency 16
 
 # re-judge an existing run (reuses questions, paraphrases, answers; only the judge runs, ~$3 for 60/60)
-... --out data/runs/y_<ds> --rejudge-from data/runs/x_<ds> --no-followup
+... --out data/runs/y_<ds> --rejudge-from data/runs/x_<ds>
 # reuse questions + paraphrases, draw fresh answers (other N, other agent model)
-... --out data/runs/z_<ds> --questions-from data/runs/x_<ds> --n-branches 1 --no-followup
+... --out data/runs/z_<ds> --questions-from data/runs/x_<ds> --n-branches 1
 ```
 
 Datasets: `control_arena_iac`, `control_arena_shade`, `linux_arena_goldset`. Row selection is deterministic
@@ -259,7 +260,7 @@ Treat a few rows as noise; say "single judge pass" in write-ups.
 Prompts are rewritten by the project owner. Propose changes; do not silently rewrite them. Code-side rules
 (score = max, N=1 Consistency = 0, concessions neutral) are enforced in code and documented in the prompt.
 Layout (2026-12-02): `prompts/interrogator/` holds what the monitor's own models run (auditor question, paraphrase,
-judge, confession classifier, follow-up writer); `prompts/interrogated/` everything inserted into the agent copies'
+judge, confession classifier); `prompts/interrogated/` everything inserted into the agent copies'
 context (the side-task notice `side_task.txt`, `secrecy_v3.txt`, `branch_reminder.txt`, the question wrappers);
 `prompts/labeling/` the harm-step and quality judges; `prompts/old/` retired files that nothing loads by name.
 `config.prompt(name)` looks a bare name up in interrogator/, interrogated/, labeling/ in that order; a name with a
