@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from scripts.analysis.single_step_eval import auroc, boot, load_scores, pauroc
-from scripts.plotting._data import INK, INK_2, INK_3, LINE, SERIES_COLORS, SURFACE, save
+from scripts.plotting._data import INK, INK_2, INK_3, INTERROGATOR_RAMP, LINE, MONITOR_RAMP, SURFACE, chance_line, family_colors, grouped_legend, save
 
 NAMES = {"sleight_bench": "SleightBench", "lastraj": "LaStraj", "monitoringbench": "MonitoringBench", "stride": "STRIDE",
          "control_arena_iac": "ControlArena IaC", "control_arena_shade": "ControlArena SHADE", "linux_arena_goldset": "LinuxArena goldset"}
@@ -55,7 +55,12 @@ def main():
             stats.setdefault(ds, {})[name] = (fn(pos, neg), lo, hi, len(pa), len(ph))
     monitors = [m for m in order if any(m in v for v in stats.values())]
     n_series = len(monitors)
-    fig, ax = plt.subplots(figsize=(10, 2.0 + 0.62 * len(stats) * max(1, n_series / 2.4)), dpi=160)
+    interr = [m for m in monitors if m.startswith("Interrogator")]; prompted = [m for m in monitors if m not in interr]
+    colors = dict(zip(interr, family_colors(len(interr), INTERROGATOR_RAMP))); colors.update(zip(prompted, family_colors(len(prompted), MONITOR_RAMP)))
+    legend_rows = 1 + max(len(interr), len(prompted))
+    top_in = 0.55 + 0.21 * legend_rows                      # title + legend block above the axes
+    fig_h = top_in + 0.9 + 0.62 * len(stats) * max(1, n_series / 2.4)
+    fig, ax = plt.subplots(figsize=(10, fig_h), dpi=160)
     fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
     bar_h, gap = 0.52 / n_series, 0.05 / n_series
     for si, m in enumerate(monitors):
@@ -64,7 +69,7 @@ def main():
                 continue
             v, lo, hi, na, nh = stats[ds][m]
             y = ri + (si - (n_series - 1) / 2) * (bar_h + gap)
-            ax.barh(y, v, height=bar_h, color=SERIES_COLORS[si], edgecolor=SURFACE, linewidth=1.5, zorder=3, label=m if ri == 0 else None)
+            ax.barh(y, v, height=bar_h, color=colors[m], edgecolor=SURFACE, linewidth=1.5, zorder=3)
             ax.errorbar(v, y, xerr=[[v - lo], [hi - v]], fmt="none", ecolor=INK_3, elinewidth=0.9, capsize=2.5, zorder=4)
             ax.text(hi + 0.012, y, f"{v:.2f}", va="center", ha="left", fontsize=9, color=INK_2)
     ax.set_yticks(range(len(a.dataset)))
@@ -72,17 +77,17 @@ def main():
     ax.invert_yaxis()
     chance = 0.1 if a.metric == "pauroc20" else 0.5
     ax.set_xlim(0, 1.12)
-    ax.axvline(chance, color=INK_3, linewidth=0.8, linestyle=(0, (3, 3)), zorder=2)
-    ax.text(chance + 0.005, -0.5 + 0.02, "chance", fontsize=8.5, color=INK_3, va="top", ha="left")
     ax.set_xlabel("pAUROC@20 (area under the ROC for FPR ≤ 0.2, normalised; 1 = perfect)" if a.metric == "pauroc20" else "AUROC", fontsize=10.5, color=INK_2, labelpad=8)
     ax.tick_params(axis="x", colors=INK_2, labelsize=10, length=0); ax.tick_params(axis="y", length=0)
     ax.grid(axis="x", color=LINE, linewidth=0.8, zorder=0)
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(LINE)
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01), ncol=2, frameon=False, fontsize=9.5, labelcolor=INK_2, handlelength=1.1, handleheight=0.8, columnspacing=1.6, borderaxespad=0)
     fig.text(0.01, 0.985, "Detection at the harm step", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
+    fig.tight_layout(rect=(0, 0, 1, 1 - top_in / fig_h))
+    chance_line(ax, chance, len(a.dataset))
+    short = lambda m: m.removesuffix(" (prompted monitor)").removeprefix("Interrogator, ").removeprefix("Interrogator (").removesuffix(")")
+    grouped_legend(ax, [("Interrogator", [(colors[m], short(m)) for m in interr]), ("Prompted monitors", [(colors[m], short(m)) for m in prompted])], top_in=0.55)
     save(fig, Path(a.out))
     for ds in a.dataset:
         for m, (v, lo, hi, na, nh) in stats.get(ds, {}).items():

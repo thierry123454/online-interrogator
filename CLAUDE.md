@@ -229,8 +229,10 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.show_context control_arena_iac 346 0        # what a branched copy actually sees
 .venv/bin/python -m scripts.analysis.ckpt_table data/runs/sim_big_control_arena_iac attack
 
-# figures (PNG + SVG under plots/); --score unwarranted switches to the count rule
-.venv/bin/python -m scripts.plotting.plot_auroc --run sim_big --label "Interrogator (Gemini 3.1 Pro interrogated, N=3)" --out plots/auroc/auroc_by_dataset_big.png
+# figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
+# plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark
+# in series order (_data.INTERROGATOR_RAMP / MONITOR_RAMP); the legend has one column per family (_data.grouped_legend).
+.venv/bin/python -m scripts.plotting.plot_auroc --run sim_big --run sim_bigp --label "Interrogator (judge_new_axes)" --label "Interrogator (judge_partly)" --out plots/auroc/auroc_by_dataset_bigp.png
 .venv/bin/python -m scripts.plotting.plot_wins  --run sim_big --out plots/wins/wins_vs_teacher_big.png   # writes _scatter and _bars
 ```
 

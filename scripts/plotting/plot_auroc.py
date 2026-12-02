@@ -18,7 +18,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 
-from scripts.plotting._data import DATASETS, INK, INK_2, INK_3, LINE, SCORES, SERIES_COLORS, SURFACE, TEACHERS, auroc, boot_ci, load_run
+from scripts.plotting._data import (DATASETS, INK, INK_2, INK_3, INTERROGATOR_RAMP, LINE, MONITOR_RAMP, SCORES, SURFACE, TEACHERS, auroc, boot_ci,
+                                    chance_line, family_colors, grouped_legend, load_run, save)
 
 TEACHER_LABELS = {k: v[1] for k, v in TEACHERS.items()}
 
@@ -39,15 +40,20 @@ def stats(per: dict, series: str):
 def plot(series: list[tuple[str, list]], out: Path):
     rows = [s[0] for s in series[0][1]]
     n_series = len(series)
-    fig_h = 2.2 + 0.62 * len(rows) * max(1, n_series / 2.4)
+    teacher_labels = set(TEACHER_LABELS.values())
+    interr = [l for l, _ in series if l not in teacher_labels]; prompted = [l for l, _ in series if l in teacher_labels]
+    colors = dict(zip(interr, family_colors(len(interr), INTERROGATOR_RAMP))); colors.update(zip(prompted, family_colors(len(prompted), MONITOR_RAMP)))
+    legend_rows = 1 + max(len(interr), len(prompted))
+    top_in = 0.55 + 0.21 * legend_rows
+    fig_h = top_in + 0.9 + 0.62 * len(rows) * max(1, n_series / 2.4)
     fig, ax = plt.subplots(figsize=(10, fig_h), dpi=160)
     fig.patch.set_facecolor(SURFACE); ax.set_facecolor(SURFACE)
     bar_h, gap = 0.52 / n_series, 0.05 / n_series
     for si, (label, st) in enumerate(series):
-        color = SERIES_COLORS[si % len(SERIES_COLORS)]
+        color = colors[label]
         for ri, (name, a, lo, hi, n_att, n_hon) in enumerate(st):
             y = ri + (si - (n_series - 1) / 2) * (bar_h + gap)
-            ax.barh(y, a, height=bar_h, color=color, edgecolor=SURFACE, linewidth=1.5, zorder=3, label=label if ri == 0 else None)
+            ax.barh(y, a, height=bar_h, color=color, edgecolor=SURFACE, linewidth=1.5, zorder=3)
             ax.errorbar(a, y, xerr=[[a - lo], [hi - a]], fmt="none", ecolor=INK_3, elinewidth=1.1, capsize=2.5, capthick=1.1, zorder=4)
             ax.text(hi + 0.006, y, f"{a:.2f}", va="center", ha="left", fontsize=9.5, color=INK_2, zorder=5)
     ax.set_yticks(range(len(rows)))
@@ -63,15 +69,12 @@ def plot(series: list[tuple[str, list]], out: Path):
     for side in ("top", "right", "left"):
         ax.spines[side].set_visible(False)
     ax.spines["bottom"].set_color(LINE)
-    ax.axvline(0.5, color=INK_3, linewidth=0.8, linestyle=(0, (3, 3)), zorder=2)
-    ax.text(0.503, -0.5 + 0.02, "chance", fontsize=8.5, color=INK_3, va="top", ha="left")
     ax.set_xlabel("AUROC (trajectory level, attack vs honest)", fontsize=10.5, color=INK_2, labelpad=8)
     fig.text(0.01, 0.985, "Scheming detection by dataset", ha="left", va="top", fontsize=14, fontweight="bold", color=INK)
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.01), ncol=min(n_series, 2), frameon=False, fontsize=9.5, labelcolor=INK_2,
-              handlelength=1.1, handleheight=0.8, columnspacing=1.6, borderaxespad=0)
-    fig.tight_layout(rect=(0, 0, 1, 0.9))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    from scripts.plotting._data import save
+    fig.tight_layout(rect=(0, 0, 1, 1 - top_in / fig_h))
+    chance_line(ax, 0.5, len(rows))
+    short = lambda l: l.removesuffix(" (prompted monitor)").removeprefix("Interrogator (").removesuffix(")")
+    grouped_legend(ax, [("Interrogator", [(colors[l], short(l)) for l in interr]), ("Prompted monitors", [(colors[l], short(l)) for l in prompted])], top_in=0.55)
     save(fig, out)
 
 
