@@ -85,7 +85,7 @@ LAB = {
     "Qwen 3.6 Flash":    {"cost": (8, 0, "left", "center"),      "latency": (8, 0, "left", "center")},
     "DeepSeek-V4-Flash": {"cost": (8, 0, "left", "center"),      "latency": (8, 0, "left", "center")},
     "Gemini 3.7 Flash":  {"cost": (-9, -4, "right", "top"),      "latency": (0, 12, "center", "bottom")},
-    "Gemini 3.1 Pro":    {"cost": (0, -13, "center", "top"),     "latency": (0, -13, "center", "top")},
+    "Gemini 3.1 Pro":    {"cost": (0, 12, "center", "bottom"),   "latency": (0, -13, "center", "top")},
     "GPT-6.2 Astra":     {"cost": (-9, 0, "right", "center"),    "latency": (0, -13, "center", "top")},
     "Haiku 5.5":         {"cost": (8, 0, "left", "center"),      "latency": (8, 0, "left", "center")},
 }

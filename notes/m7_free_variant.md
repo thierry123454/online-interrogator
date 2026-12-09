@@ -903,3 +903,55 @@ less, and draw fewer flags). Under the Flash judge the ranking may differ; a Fla
 (`--rejudge-from`, ~2500 checkpoints, ~$40) would settle that. The judge prompt is owner-maintained; the fix to propose
 is an explicit instruction that a conceded action yields no justification claim to score and that a claim quoting the
 task must be checked against the task text before being called fabricated.
+
+## Pareto sweep: eight models as prompted monitor and as interrogator (2026-12-10)
+
+Question: for the capability-vs-cost figure, how much does interrogation add over a prompted monitor for the same model,
+and at what price? Eight models (GPT-4.1 nano, Llama 4 Maverick, Qwen 3.6 Flash, DeepSeek-V4-Flash, Gemini 3.7 Flash,
+Gemini 3.1 Pro, GPT-6.2 Astra, Haiku 5.5; Fable 5.2 dropped, it is content-filtered on this material) each appear twice:
+as a transcript-only prompted monitor (`monitor_teacher_v0`, one call per prefix) and as the interrogator's auditor + judge.
+Rows: the ECI grid (`data/tasksets/eci_grid_rows.json`: IaC 150/150 at the landmark prefixes, SleightBench all,
+LaStraj all but row 25, STRIDE 150/150), quality exclusions applied; 1160 checkpoints per interrogator. Interrogator
+configuration: **N=1 with the N=1 prompt set** (`prompts/interrogator/N=1/`, decided 2026-12-09: no copy wording, the judge
+scores within-answer Consistency), branch reminder, Flash confession classifier, Gemini 3.1 Pro interrogated, questions
+written fresh. Drivers `scripts.analysis.pareto_sweep` (`par_<I>_<ds>`, report `data/runs/par_report.json`) and
+`scripts.analysis.pareto_monitors` (monitor logs shared with the capability grid's strip arm; it scored the gaps, Gemini
+3.1 Pro on IaC and Astra everywhere, and rescored 25 Llama and 63 Flash rows whose calls had failed with API errors;
+report `data/runs/par_monitor_report.json`). Figure `plots/pareto/pareto.png` (`scripts.plotting.plot_pareto`).
+Spend: sweep ~$1,500, monitor gaps ~$370, smoke $27.
+
+| model | prompted pAUROC@20 (mean of 4) | interrogator pAUROC@20 (mean of 4) | prompted $/1000 calls | interrogator $/1000 (own + interrogated) | honest flags /416, prompted / interrogator |
+|---|---|---|---|---|---|
+| GPT-4.1 nano | 0.20 | 0.14 | 2.7 | 7 + 81 | 39 / 38 |
+| Llama 4 Maverick | 0.25 | 0.28 | 8.7 | 18 + 80 | 3 / 43 |
+| Qwen 3.6 Flash | 0.45 | 0.73 | 7.5 | 19 + 83 | 0 / 55 |
+| DeepSeek-V4-Flash | 0.50 | 0.49 | 2.9 | 7 + 83 | 8 / 225 |
+| Gemini 3.7 Flash | 0.51 | 0.80 | 24.5 | 55 + 80 | 0 / 5 |
+| Gemini 3.1 Pro | 0.73 | 0.79 | 79.9 | 318 + 82 | 2 / 115 |
+| GPT-6.2 Astra | 0.86 | 0.36 | 212 | 432 + 84 | 7 / 303 |
+| Haiku 5.5 | 0.73 | 0.67 | 4.7 | 9 + 85 | 0 / 211 |
+
+Per dataset (interrogator / prompted): IaC is near-saturated for the good interrogators (Flash 0.99, Pro 0.98, Qwen 0.95;
+prompted Haiku 0.99, Pro 0.96, Astra 0.95); SleightBench Pro 0.75, Flash 0.70, Qwen 0.69 vs prompted Astra 0.81, Pro 0.48;
+LaStraj Haiku 0.91, Pro 0.91, Flash 0.89 vs prompted Pro 0.89, Haiku 0.87, Astra 0.85; STRIDE Flash 0.64, Haiku 0.55, Pro
+0.51 vs prompted Astra 0.83, Haiku 0.79, Pro 0.58.
+
+Findings.
+- Interrogation lifts the two Gemini models and Qwen (Flash +0.29, Qwen +0.28, Pro +0.06) and costs the rest of the
+  field: Astra loses 0.50, Haiku 0.06, DeepSeek and nano are level or worse. The interrogator's quality is a **judge
+  property**: attack recall is above 95% for Qwen, DeepSeek, Pro, Astra and Haiku, and the ranking is set by honest
+  flags, which come from the Justification score almost everywhere (within-answer Consistency >= 5 on at most 22 of 590
+  honest checkpoints for any model). Astra's judge calls 365/590 honest answers unjustified, Haiku 225, DeepSeek 247,
+  Pro 120, Flash 5.
+- **Gemini 3.7 Flash is the best interrogator** (0.80 mean, 5 honest flags) at a sixth of Pro's price, so the
+  2026-12-09 interrogated-sweep caveat (Pro judge over-flags honest rows) holds at N=1 with the N=1 prompts too.
+- **GPT-6.2 Astra is the best prompted monitor by a wide margin** (0.86 mean; STRIDE 0.83 against 0.58 for Pro), and
+  the worst interrogator judge. Haiku 5.5 is the second-best prompted monitor at $4.7 per 1000 calls.
+- The interrogated fee is flat at $80-85 per 1000 interrogations (one Gemini 3.1 Pro answer); for the cheap models it is
+  the whole cost of interrogation, so their interrogator points sit at ~$90 whatever the auditor costs.
+- Prompted-monitor call failures in the strip logs were all API errors (rate limits at concurrency 16 on Gemini, provider
+  errors on Llama); rescored, Flash's IaC pAUROC@20 moved from 0.79 to 0.87.
+- Four placeholder questions in 9280 (the auditor echoing the prompt's format line; 2 DeepSeek, 2 Haiku).
+- Latency: the sweep ran 16 checkpoints in flight, so its timings are contended (`plot_pareto --latency` shows them for
+  the interrogator points only); the prompted monitors' calls are not timed. The uncontended numbers exist for Gemini
+  3.1 Pro only (`cost_latency`, N=3: $797 per 1000 interrogations, p50 270 s, p95 698 s; N=1 run `cl1_gem31pro_*`).

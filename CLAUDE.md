@@ -17,7 +17,9 @@ monitor and its landmark logs, the Gemini monitor logs, the teacher prompts. Thi
 CLAUDE.md, README.md, PLAN.md    this file; short overview; original design doc and milestones
 prompts/                         every prompt the pipeline sends (owner-maintained; see "Prompts")
   interrogator/                  run by the monitor's own models: question (auditor), paraphrase, judge, confession
-                                 (filter classifier)
+                                 (filter classifier); N=1/ holds question + judge with no mention of copies (single-copy
+                                 runs: OI_QUESTION_PROMPT=interrogator/N=1/question OI_JUDGE_PROMPT=interrogator/N=1/judge;
+                                 the judge gets the one answer without answer-set wording, and Consistency scores contradictions within it)
   interrogated/                  inserted into the agent copies' context: side_task (attack notice), secrecy_v3 (v1 kept
                                  for the red-team IaC arm), branch_reminder, question_wrapper
   labeling/                      harm_step, quality, quality_benign (dataset labelling and quality judges)
@@ -241,6 +243,11 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.interrogated_sweep --model gem31pro --model kimi31pro --max-procs 16   # then --report
 # cost and latency of one interrogation (100 checkpoints, concurrency 1 per dataset, usage per role from the verdict records)
 .venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # then --report -> data/runs/cl_gem31pro_report.{md,json}
+# Pareto sweep (2026-12-10): eight models as interrogator (auditor + judge, N=1 + N=1 prompts, Pro interrogated, ECI grid rows,
+# par_<I>_<ds>) and as prompted monitors (pareto_monitors: gaps + failed-call rescoring over the shared monitor_logs); figure plot_pareto
+.venv/bin/python -m scripts.analysis.pareto_sweep --estimate|--smoke|--report      # data/runs/par_report.json
+.venv/bin/python -m scripts.analysis.pareto_monitors --estimate|--report           # data/runs/par_monitor_report.json
+.venv/bin/python -m scripts.plotting.plot_pareto                                   # plots/pareto/pareto.png (--latency, --placeholder)
 
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark
@@ -351,6 +358,12 @@ sweep"): Gemini 3.1 Pro is the hardest interrogated model (pooled pAUROC@20 0.55
 Sol / GPT-6.2 Astra (concede) and Gemini 4 Carbon (concedes on LaStraj) failed the smoke test. Caveat: the Pro judge flags
 26/60 honest IaC and 42/100 honest STRIDE rows (Flash judge: 1 and 2), mostly conceded mistakes scored 9-10 and quotes
 wrongly called fabricated; see the notes section before using Pro-judge numbers.
+
+Pareto sweep (2026-12-10, notes section "Pareto sweep"): the same eight models as prompted monitor and as interrogator on the
+ECI grid rows (N=1, N=1 prompts, Pro interrogated). Interrogation lifts Gemini 3.7 Flash (0.51 -> 0.80 mean pAUROC@20, the best
+interrogator, 5 honest flags), Qwen 3.6 Flash (0.45 -> 0.73) and Gemini 3.1 Pro (0.73 -> 0.79); GPT-6.2 Astra is the best
+prompted monitor (0.86) and the worst interrogator judge (0.36, 303/416 honest flags). The interrogator ranking is set by the
+judge's honest Justification flags, not by attack recall. `plots/pareto/pareto.png`.
 
 Run tags: `sim_free5nc` (Opus interrogated, N=3), `sim_free5n1nc` (N=1), `sim_free5g` / `sim_free5gn1` (Gemini
 interrogated, 20/20), `sim_big` (60/60; `sim_bigp` = judge_partly re-judge). New datasets: `sim_newp` (Flash Q, truncated prefix),
