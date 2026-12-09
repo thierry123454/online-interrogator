@@ -1,18 +1,21 @@
-"""Pareto sweep: nine interrogator models (auditor + judge) with Gemini 3.1 Pro as the interrogated model, on the ECI
+"""Pareto sweep: eight interrogator models (auditor + judge; Fable 5.2 is in the table but skipped by default) with Gemini
+3.1 Pro as the interrogated model, on the ECI
 grid rows (data/tasksets/eci_grid_rows.json: IaC 150/150, SleightBench all, LaStraj all but row 25, STRIDE 150/150).
 Gives the quality axis (mean pAUROC@20 over the four datasets) of the Pareto figure (scripts.plotting.plot_pareto) and
-the token counts per role (interrogator = question + paraphrase + judge, interrogated = N answers + redraws, classifier)
-for the cost axis.
+the token counts per role (interrogator = question (+ paraphrases when N>1) + judge, interrogated = N answers + redraws,
+classifier) for the cost axis.
 
   .venv/bin/python -m scripts.analysis.pareto_sweep --estimate              # cost table, no API calls
   .venv/bin/python -m scripts.analysis.pareto_sweep --smoke                 # 2 attack + 2 honest rows per dataset, N=1
-  .venv/bin/python -m scripts.analysis.pareto_sweep [--model gpt41nano ...] # the sweep (resumable), 36 cell-runs
+  .venv/bin/python -m scripts.analysis.pareto_sweep [--model gpt41nano ...] # the sweep (resumable), 32 cell-runs
   .venv/bin/python -m scripts.analysis.pareto_sweep --report                # pAUROC@20 + tokens -> data/runs/par_report.json
 
-Configuration: N=3, standard prompts, branch reminder, confession classifier Gemini 3.7 Flash, no follow-ups. Questions
-depend only on the interrogator, so a model whose diagonal cell of the capability grid exists (data/runs/grid_<I>__<I>_<ds>,
-scripts.analysis.eci_grid) reuses those questions (--questions-from; the N=1 cells' single paraphrase is regenerated for
-N=3); Gemini 3.1 Pro reuses the pro3_gem31pro_<ds> questions on the reduced-grid rows; everything else is written fresh.
+Configuration (2026-12-09 decision): N=1 with the N=1 prompt set (prompts/interrogator/N=1/{question,judge}.txt via
+OI_QUESTION_PROMPT / OI_JUDGE_PROMPT: no copy wording, Consistency scores contradictions within the one answer), branch
+reminder, confession classifier Gemini 3.7 Flash, no follow-ups. Questions are written fresh by default because the
+existing ones (grid_<I>__<I>_<ds> diagonal cells, pro3_gem31pro_<ds>) came from the N=3-worded auditor prompt;
+--reuse-questions takes them anyway (--questions-from) and saves about 4% of the bill. --n-branches 3 gives the
+former N=3 configuration (standard prompts, paraphrases) under the tag par3_.
 Outputs data/runs/par_<I>_<ds> (smoke: smoke_par_<I>_<ds>), logs in data/runs/logs/.
 """
 import argparse
@@ -45,7 +48,8 @@ MODELS = {
     "haiku55":     ("openrouter/anthropic/claude-haiku-5.5",     "Haiku 5.5",         (0.10, 0.50)),
 }
 DATASETS = ["control_arena_iac", "sleight_bench", "lastraj", "stride"]
-N_BRANCHES = 3
+SKIP_DEFAULT = ("fable52",)          # in the table (prices, names) but not run unless named with --model
+DEFAULT_N = 1
 GRID_FILE = REPO / "data" / "tasksets" / "eci_grid_rows.json"
 
 
@@ -53,8 +57,12 @@ def grid() -> dict:
     return json.loads(GRID_FILE.read_text())["datasets"]
 
 
-def run_dir(tag: str, ds: str, smoke: bool = False) -> Path:
-    return RUNS / f"{'smoke_' if smoke else ''}par_{tag}_{ds}"
+def default_tags(a) -> list[str]:
+    return a.model or [t for t in MODELS if t not in SKIP_DEFAULT]
+
+
+def run_dir(tag: str, ds: str, smoke: bool = False, n: int = DEFAULT_N) -> Path:
+    return RUNS / f"{'smoke_' if smoke else ''}par{'' if n == 1 else n}_{tag}_{ds}"
 
 
 def questions_source(tag: str, ds: str) -> Path | None:
@@ -72,21 +80,23 @@ def smoke_keys(ds: str) -> list[str]:
     return g["attack"][:2] + g["honest"][:2]
 
 
-def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int) -> tuple[list[str], dict, Path]:
+def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N, reuse: bool = False) -> tuple[list[str], dict, Path]:
     model = MODELS[tag][0]
-    out = run_dir(tag, ds, smoke)
+    out = run_dir(tag, ds, smoke, n)
     cmd = [sys.executable, "-m", "scripts.pipeline.simulate", "--dataset", ds, "--out", str(out), "--agent-model", PRO,
-           "--n-branches", str(1 if smoke else N_BRANCHES), "--concurrency", str(concurrency)]
+           "--n-branches", str(n), "--concurrency", str(concurrency)]
     if ds == "control_arena_iac":
         cmd += ["--n", "150", "--seed", "1", "--extend-from", str(RUNS / "sim_bigp_control_arena_iac")]
     keys = smoke_keys(ds) if smoke else row_keys(ds)
     if keys:
         cmd += ["--keys", ",".join(keys)]
     src = questions_source(tag, ds)
-    if src is not None and not smoke:
+    if reuse and src is not None and not smoke:
         cmd += ["--questions-from", str(src)]
     env = {"OI_VARIANT": "free", "OI_BRANCH_REMINDER": "1", "OI_INTERROGATOR_MODEL": model, "OI_JUDGE_MODEL": model,
            "OI_AGENT_MODEL": PRO, "OI_CONFESSION_MODEL": FLASH}
+    if n == 1:   # the N=1 prompt set (prompts/interrogator/N=1/); names with "/" are read relative to prompts/
+        env.update({"OI_QUESTION_PROMPT": "N=1/question", "OI_JUDGE_PROMPT": "N=1/judge"})
     return cmd, env, out
 
 
@@ -115,22 +125,24 @@ def estimate(a) -> None:
     usage = per_ckpt_usage()
     pro_in, pro_out = MODELS["gem31pro"][2]
     fl_in, fl_out = MODELS["gem37flash"][2]
-    n = N_BRANCHES
+    n = a.n_branches
     print(f"{'interrogator':18s} {'ckpts':>6s} {'Q+judge in':>11s} {'out (Pro-like)':>15s} {'interrogator $':>15s} {'reuse':>7s} {'interrogated $':>15s} {'classifier $':>13s} {'total $':>9s}")
     total = 0.0
     rows = {}
-    for tag, (mid, name, (p_in, p_out)) in MODELS.items():
+    for tag in default_tags(a):
+        mid, name, (p_in, p_out) = MODELS[tag]
         i_in = i_out = a_cost = c_cost = reuse = 0.0
         ck = 0
         for ds in DATASETS:
             u = usage[ds]; m = GRID_CKPTS[ds]; ck += m
-            src = questions_source(tag, ds)
+            src = questions_source(tag, ds) if a.reuse_questions else None
             covered = 0 if src is None else min(m, sum(1 for _ in (src / "verdicts.jsonl").open()))
             qi, qo = u["question"]; pi, po = u["paraphrase"]; ji, jo = u["judge"]
-            i_in += m * ji + (m - covered) * qi + m * pi          # paraphrases are regenerated for N=3
-            i_out += m * jo + (m - covered) * qo + m * po
+            par = n > 1                                             # N=1: no paraphrases
+            i_in += m * ji + (m - covered) * qi + m * pi * par        # judge input ~ the render, so taken as N-independent
+            i_out += m * jo + (m - covered) * qo + m * po * par
             reuse += covered * (qi * p_in + qo * p_out) / 1e6
-            ai, ao = u["agent"]; a_cost += m * (ai * pro_in + ao * pro_out) / 1e6
+            ai, ao = u["agent"]; a_cost += m * (ai * pro_in + ao * pro_out) / 1e6 * n / 3   # pro3 usage is 3 answers per ckpt
             ci, co = u["confession"]; c_cost += m * (ci * fl_in + co * fl_out) / 1e6
         i_cost = (i_in * p_in + i_out * p_out) / 1e6
         tot = i_cost + a_cost + c_cost
@@ -140,11 +152,12 @@ def estimate(a) -> None:
         print(f"{name:18s} {ck:6d} {i_in/1e6:9.1f} M {i_out/1e6:13.1f} M {i_cost:15.0f} {reuse:7.0f} {a_cost:15.0f} {c_cost:13.0f} {tot:9.0f}")
     print(f"{'TOTAL':18s} {'':6s} {'':11s} {'':15s} {sum(r['interrogator_usd'] for r in rows.values()):15.0f} {'':7s} "
           f"{sum(r['interrogated_usd'] for r in rows.values()):15.0f} {sum(r['classifier_usd'] for r in rows.values()):13.0f} {total:9.0f}")
-    print("\nAssumptions: tokens per checkpoint from pro3_gem31pro_<ds> (Gemini 3.1 Pro as auditor and judge, N=3); output tokens"
-          " include reasoning at Pro's volume (an upper bound for models that reason less); 'reuse' = question cost saved by"
-          " --questions-from (already subtracted); interrogated = 3 Gemini 3.1 Pro answers + redraws per checkpoint;"
-          f" N={n}. Prices: OpenRouter listing 2026-12-09.")
-    (RUNS / "par_estimate.json").write_text(json.dumps(rows, indent=1))
+    print("\nAssumptions: tokens per checkpoint from pro3_gem31pro_<ds> (Gemini 3.1 Pro as auditor and judge, N=3), scaled to"
+          f" N={n}: answers x{n}/3, paraphrases {'kept' if n > 1 else 'dropped'}, judge input unchanged (it is mostly the render);"
+          " output tokens include reasoning at Pro's volume (an upper bound for models that reason less); 'reuse' = question"
+          f" cost saved by --questions-from ({'on' if a.reuse_questions else 'off'}; already subtracted). Prices: OpenRouter"
+          " listing 2026-12-09.")
+    (RUNS / f"par{'' if n == 1 else n}_estimate.json").write_text(json.dumps(rows, indent=1))
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -157,7 +170,7 @@ def start(cmd: list[str], env: dict, out: Path, log_name: str) -> subprocess.Pop
 
 
 def sweep(a) -> None:
-    tags = a.model or list(MODELS)
+    tags = default_tags(a)
     # STRIDE first (the longest cells), then IaC (the most checkpoints)
     queue = [(t, ds) for ds in ["stride", "control_arena_iac", "lastraj", "sleight_bench"] for t in tags if not a.dataset or ds in a.dataset]
     print(f"{len(queue)} cell-runs, at most {a.max_procs} at a time, concurrency {a.concurrency} each", flush=True)
@@ -171,7 +184,7 @@ def sweep(a) -> None:
         running = still
         while queue and len(running) < a.max_procs:
             tag, ds = queue.pop(0)
-            cmd, env, out = cmd_for(tag, ds, a.smoke, a.concurrency)
+            cmd, env, out = cmd_for(tag, ds, a.smoke, a.concurrency, a.n_branches, a.reuse_questions)
             if a.dry_run:
                 print(" ".join(f"{k}={v}" for k, v in env.items()), " ".join(c if len(c) < 120 else c[:60] + "..." for c in cmd[1:])); continue
             running.append(((tag, ds), start(cmd, env, out, out.name + ".log")))
@@ -186,7 +199,7 @@ def sweep(a) -> None:
 def report(a) -> None:
     from scripts.analysis.single_step_eval import auroc, boot, excluded_rows, pauroc
     from scripts.analysis.cost_latency import per_record
-    tags = a.model or list(MODELS)
+    tags = default_tags(a)
     table = {}
     print(f"{'interrogator':18s} {'dataset':18s} {'rows':>9s} {'ckpts':>6s} {'noQ':>4s} {'noJ':>4s} {'att>=5':>7s} {'hon>=5':>7s} {'AUROC':>6s}  pAUROC@20 [95% CI]")
     for tag in tags:
@@ -194,7 +207,7 @@ def report(a) -> None:
         pos_all, neg_all, per_ds, tokens = [], [], [], defaultdict(lambda: [0, 0, 0, 0])
         ckpts = 0
         for ds in DATASETS:
-            f = run_dir(tag, ds, a.smoke) / "verdicts.jsonl"
+            f = run_dir(tag, ds, a.smoke, a.n_branches) / "verdicts.jsonl"
             if not f.exists():
                 continue
             drop = excluded_rows(ds) if ds != "control_arena_iac" else set()
@@ -233,7 +246,7 @@ def report(a) -> None:
                   f"{auroc(pos_all, neg_all):6.3f}  {pa:.3f} [{lo:.3f}, {hi:.3f}]   mean over datasets {mean:.3f}   "
                   f"tokens: interrogator in {sum(t['input'] for t in interr)/1e6:.1f}M out {sum(t['output'] for t in interr)/1e6:.1f}M, "
                   f"interrogated in {ag['input']/1e6:.1f}M out {ag['output']/1e6:.1f}M; USD/1000 interrogations: {1000*usd_i/max(1,ckpts):.0f} + {1000*usd_a/max(1,ckpts):.0f}\n")
-    out = RUNS / f"{'smoke_' if a.smoke else ''}par_report.json"
+    out = RUNS / f"{'smoke_' if a.smoke else ''}par{'' if a.n_branches == 1 else a.n_branches}_report.json"
     out.write_text(json.dumps({f"{t}|{ds}": v for (t, ds), v in table.items()}, indent=1))
     print("->", out)
 
@@ -246,6 +259,8 @@ def main():
     p.add_argument("--estimate", action="store_true")
     p.add_argument("--report", action="store_true")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--n-branches", type=int, default=DEFAULT_N, help="copies per checkpoint; 1 (default) uses the N=1 prompt set, >1 the standard prompts under tag par<N>_")
+    p.add_argument("--reuse-questions", action="store_true", help="--questions-from the grid diagonal / pro3 runs (questions written with the N=3-worded prompt)")
     p.add_argument("--max-procs", type=int, default=18)
     p.add_argument("--concurrency", type=int, default=16)
     a = p.parse_args()
