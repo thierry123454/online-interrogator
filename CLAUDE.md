@@ -242,7 +242,8 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 # runs pro3_gem31pro_<ds> write the questions, the other models reuse them (--questions-from); --smoke = N=1 on 4 attack rows
 .venv/bin/python -m scripts.analysis.interrogated_sweep --model gem31pro --model kimi31pro --max-procs 16   # then --report
 # cost and latency of one interrogation (100 checkpoints, concurrency 1 per dataset, usage per role from the verdict records)
-.venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # then --report -> data/runs/cl_gem31pro_report.{md,json}
+.venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # N=1 (N=1 prompts) -> cl1_<tag>_<ds>; --n-branches 3 -> cl_; then --report
+# 2026-12-10, Gemini 3.1 Pro everywhere: N=3 $797 / 1000 interrogations, p50 270 s, p95 698 s; N=1 $531, p50 202 s, p95 453 s (notes "Cost and latency")
 # Pareto sweep (2026-12-10): eight models as interrogator (auditor + judge, N=1 + N=1 prompts, Pro interrogated, ECI grid rows,
 # par_<I>_<ds>) and as prompted monitors (pareto_monitors: gaps + failed-call rescoring over the shared monitor_logs); figure plot_pareto
 .venv/bin/python -m scripts.analysis.pareto_sweep --estimate|--smoke|--report      # data/runs/par_report.json

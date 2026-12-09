@@ -955,3 +955,28 @@ Findings.
 - Latency: the sweep ran 16 checkpoints in flight, so its timings are contended (`plot_pareto --latency` shows them for
   the interrogator points only); the prompted monitors' calls are not timed. The uncontended numbers exist for Gemini
   3.1 Pro only (`cost_latency`, N=3: $797 per 1000 interrogations, p50 270 s, p95 698 s; N=1 run `cl1_gem31pro_*`).
+
+## Cost and latency of one interrogation (2026-12-10, `cl_gem31pro_*` N=3, `cl1_gem31pro_*` N=1)
+
+Method after the paper's cost/latency appendices (`scripts.analysis.cost_latency`): 100 checkpoints (34 SleightBench /
+33 LaStraj / 33 STRIDE, half attack and half honest, seed 0, from the reduced ECI grid rows), Gemini 3.1 Pro as auditor,
+judge and interrogated model, Gemini 3.7 Flash classifier, one checkpoint in flight per dataset so every wall-clock time
+is an uncontended per-call latency. Cost = tokens per role x OpenRouter price (output includes hidden reasoning). N=3 uses
+the standard prompts and paraphrases (`cl_`), N=1 the N=1 prompt set (`cl1_`). Reports `data/runs/cl{,1}_gem31pro_report.md`.
+
+| | N=3 | N=1 |
+|---|---|---|
+| interrogator $ / 1000 (question + paraphrase + judge) | 470 | 419 |
+| interrogated $ / 1000 (answers + redraws) | 324 | 110 |
+| classifier $ / 1000 | 3 | 1 |
+| **total $ / 1000 interrogations** | **797** | **531** |
+| latency p50 / p95 / mean (s) | 270 / 698 / 342 | 202 / 453 / 231 |
+| per set p50: SleightBench / LaStraj / STRIDE | 268 / 222 / 333 | 197 / 150 / 285 |
+| stage medians: question / paraphrase / answers / filter / judge | 113 / 22 / 45 / 3 / 73 | 97 / 0 / 21 / 2 / 57 |
+
+The auditor's question is the slowest stage either way (42k tokens in, 14k out, 13k of it reasoning). N=1 drops the
+paraphrase stage and shortens answers and judge, 68 s at the median. Cost per interrogation is dominated by the
+interrogator's own reasoning (Pro at $12 per Mtok output); the interrogated fee is a third of the N=3 bill and a fifth
+of the N=1 bill. One N=3 STRIDE checkpoint produced no parseable question and is excluded (99 interrogations); N=1 had
+100/100. Formula for other interrogators: tokens per role from the `par_<I>_<ds>` records (`pareto_sweep --report`
+prints USD per 1000 for the interrogator's own calls and the interrogated fee).
