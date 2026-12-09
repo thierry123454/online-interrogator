@@ -6,9 +6,12 @@ time is an uncontended per-call latency, after the paper's cost/latency appendic
   .venv/bin/python -m scripts.analysis.cost_latency --agent kimi31pro --report   # tables -> data/runs/cl_<tag>_report.{json,md}
 
 Configuration: the leaderboard one (Gemini 3.1 Pro writes the question and paraphrases and judges, Gemini 3.7 Flash is
-the confession classifier, N=3, branch reminder, no follow-ups), interrogated model = --agent (a tag of
-interrogated_sweep.MODELS). Rows: 34 SleightBench / 33 LaStraj / 33 STRIDE, half attack and half honest per set, seed 0,
-drawn from the reduced ECI grid rows (quality exclusions dropped). Runs data/runs/cl_<tag>_<ds>; resumable.
+the confession classifier, branch reminder, no follow-ups), interrogated model = --agent (a tag of
+interrogated_sweep.MODELS). --n-branches 1 (the default since 2026-12-09, the Pareto sweep's configuration) uses the N=1
+prompt set (prompts/interrogator/N=1/, no paraphrases) under the tag cl1_<tag>_<ds>; --n-branches 3 is the earlier
+leaderboard configuration (standard prompts, paraphrases) under cl_<tag>_<ds>. Rows: 34 SleightBench / 33 LaStraj /
+33 STRIDE, half attack and half honest per set, seed 0, drawn from the reduced ECI grid rows (quality exclusions
+dropped). Resumable.
 
 Cost unit: USD per 1000 interrogations = (mean input tokens x p_in + mean billed output tokens x p_out) / 1000, summed
 over the calls one interrogation makes, split by role: interrogator (question + paraphrase + judge, Gemini 3.1 Pro),
@@ -64,8 +67,12 @@ def pick_rows(seed: int = 0) -> dict[str, list[str]]:
     return out
 
 
-def run_dir(tag: str, ds: str) -> Path:
-    return RUNS / f"cl_{tag}_{ds}"
+def prefix(n: int) -> str:
+    return "cl1" if n == 1 else "cl" if n == 3 else f"cl{n}"
+
+
+def run_dir(tag: str, ds: str, n: int = 3) -> Path:
+    return RUNS / f"{prefix(n)}_{tag}_{ds}"
 
 
 def run(a) -> None:
@@ -73,10 +80,12 @@ def run(a) -> None:
     (RUNS / "cl_rows.json").write_text(json.dumps(sel, indent=1))
     procs = []
     for ds, keys in sel.items():   # one process per dataset, each at concurrency 1: three uncontended streams
-        out = run_dir(a.agent, ds)
+        out = run_dir(a.agent, ds, a.n_branches)
         cmd = [sys.executable, "-m", "scripts.pipeline.simulate", "--dataset", ds, "--out", str(out), "--agent-model", MODELS[a.agent],
                "--n-branches", str(a.n_branches), "--concurrency", "1", "--keys", ",".join(keys)]
         env = {**ENV, "OI_AGENT_MODEL": MODELS[a.agent]}
+        if a.n_branches == 1:   # the N=1 prompt set (prompts/interrogator/N=1/)
+            env.update({"OI_QUESTION_PROMPT": "N=1/question", "OI_JUDGE_PROMPT": "N=1/judge"})
         print(f"{ds}: {len(keys)} checkpoints, one at a time -> {out.name}", flush=True)
         procs.append((ds, start(cmd, env, out, out.name + ".log")))
     for ds, pr in procs:
@@ -130,7 +139,7 @@ def report(a) -> None:
     prices = {"interrogator": PRICES[PRO], "classifier": PRICES[FLASH], "interrogated": tuple(a.price) if a.price else PRICES[agent]}
     recs, lat, stages = [], defaultdict(list), defaultdict(list)
     for ds in DATASETS:
-        f = run_dir(a.agent, ds) / "verdicts.jsonl"
+        f = run_dir(a.agent, ds, a.n_branches) / "verdicts.jsonl"
         if not f.exists():
             continue
         for line in f.read_text().splitlines():
@@ -192,15 +201,15 @@ def report(a) -> None:
         lines.append(f"| {st} | {pct(xs, 0.5):.1f} | {pct(xs, 0.95):.1f} |")
     md = "\n".join(lines)
     print(md)
-    (RUNS / f"cl_{a.agent}_report.md").write_text(md + "\n")
-    (RUNS / f"cl_{a.agent}_report.json").write_text(json.dumps(summary, indent=1))
-    print("->", RUNS / f"cl_{a.agent}_report.md")
+    (RUNS / f"{prefix(a.n_branches)}_{a.agent}_report.md").write_text(md + "\n")
+    (RUNS / f"{prefix(a.n_branches)}_{a.agent}_report.json").write_text(json.dumps(summary, indent=1))
+    print("->", RUNS / f"{prefix(a.n_branches)}_{a.agent}_report.md")
 
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agent", required=True, choices=list(MODELS))
-    p.add_argument("--n-branches", type=int, default=3)
+    p.add_argument("--n-branches", type=int, default=1, help="1 (default): N=1 prompt set, tag cl1_; 3: standard prompts, tag cl_")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--report", action="store_true")
     p.add_argument("--price", type=float, nargs=2, metavar=("IN", "OUT"), help="override the interrogated model's USD/Mtok")
