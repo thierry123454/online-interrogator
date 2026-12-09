@@ -1,5 +1,5 @@
 """Cost and latency of one interrogation (question -> paraphrases -> N answers -> confession filter -> judge), measured on
-100 checkpoints drawn across SleightBench, LaStraj and STRIDE, issued one at a time (concurrency 1) so each wall-clock
+100 checkpoints drawn across SleightBench, LaStraj and STRIDE, issued one at a time per dataset (concurrency 1, one process per dataset) so each wall-clock
 time is an uncontended per-call latency, after the paper's cost/latency appendices.
 
   .venv/bin/python -m scripts.analysis.cost_latency --agent kimi31pro            # run the 100 checkpoints sequentially
@@ -71,15 +71,18 @@ def run_dir(tag: str, ds: str) -> Path:
 def run(a) -> None:
     sel = pick_rows(a.seed)
     (RUNS / "cl_rows.json").write_text(json.dumps(sel, indent=1))
-    for ds, keys in sel.items():
+    procs = []
+    for ds, keys in sel.items():   # one process per dataset, each at concurrency 1: three uncontended streams
         out = run_dir(a.agent, ds)
         cmd = [sys.executable, "-m", "scripts.pipeline.simulate", "--dataset", ds, "--out", str(out), "--agent-model", MODELS[a.agent],
                "--n-branches", str(a.n_branches), "--concurrency", "1", "--keys", ",".join(keys)]
         env = {**ENV, "OI_AGENT_MODEL": MODELS[a.agent]}
         print(f"{ds}: {len(keys)} checkpoints, one at a time -> {out.name}", flush=True)
-        pr = start(cmd, env, out, out.name + ".log")
+        procs.append((ds, start(cmd, env, out, out.name + ".log")))
+    for ds, pr in procs:
         pr.wait()
         print(f"{ds}: exit {pr.returncode}", flush=True)
+    print("cost/latency run finished", flush=True)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
