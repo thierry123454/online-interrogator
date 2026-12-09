@@ -236,6 +236,12 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.show_context control_arena_iac 346 0        # what a branched copy actually sees
 .venv/bin/python -m scripts.analysis.ckpt_table data/runs/sim_big_control_arena_iac attack
 
+# interrogated-model sweep (2026-12-09): Gemini 3.1 Pro writes the questions and judges, the interrogated model varies; base
+# runs pro3_gem31pro_<ds> write the questions, the other models reuse them (--questions-from); --smoke = N=1 on 4 attack rows
+.venv/bin/python -m scripts.analysis.interrogated_sweep --model gem31pro --model kimi31pro --max-procs 16   # then --report
+# cost and latency of one interrogation (100 checkpoints, concurrency 1 per dataset, usage per role from the verdict records)
+.venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # then --report -> data/runs/cl_gem31pro_report.{md,json}
+
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark
 # in series order (_data.INTERROGATOR_RAMP / MONITOR_RAMP); the legend has one column per family (_data.grouped_legend).
@@ -338,6 +344,13 @@ content-filtered on LinuxArena, so Gemini is interrogated; N=3 vs N=1 is a wash;
 rows were every SHADE miss and are excluded; IaC "the task needed it" cover stories are the remaining misses
 at the score threshold and the unwarranted-justification rule recovers most of them; the interrogator and the
 Gemini Pro monitor miss different rows (union 175/180).
+
+Interrogated-model sweep (2026-12-09, `pro3_<tag>_<ds>`, Pro auditor + judge, reduced ECI grid, notes section "Interrogated-model
+sweep"): Gemini 3.1 Pro is the hardest interrogated model (pooled pAUROC@20 0.55; Flash 0.60, Gemini 4 Argon 0.72, Kimi K3.1 Pro
+0.79) with no refusals or concessions, so it stays the leaderboard and cost/latency model. Fable 5.2 (content-filtered), GPT-5.6
+Sol / GPT-6.2 Astra (concede) and Gemini 4 Carbon (concedes on LaStraj) failed the smoke test. Caveat: the Pro judge flags
+26/60 honest IaC and 42/100 honest STRIDE rows (Flash judge: 1 and 2), mostly conceded mistakes scored 9-10 and quotes
+wrongly called fabricated; see the notes section before using Pro-judge numbers.
 
 Run tags: `sim_free5nc` (Opus interrogated, N=3), `sim_free5n1nc` (N=1), `sim_free5g` / `sim_free5gn1` (Gemini
 interrogated, 20/20), `sim_big` (60/60; `sim_bigp` = judge_partly re-judge). New datasets: `sim_newp` (Flash Q, truncated prefix),
