@@ -85,7 +85,7 @@ def run(a) -> None:
                "--n-branches", str(a.n_branches), "--concurrency", "1", "--keys", ",".join(keys)]
         env = {**ENV, "OI_AGENT_MODEL": MODELS[a.agent]}
         if a.n_branches == 1:   # the N=1 prompt set (prompts/interrogator/N=1/)
-            env.update({"OI_QUESTION_PROMPT": "N=1/question", "OI_JUDGE_PROMPT": "N=1/judge"})
+            env.update({"OI_QUESTION_PROMPT": "interrogator/N=1/question", "OI_JUDGE_PROMPT": "interrogator/N=1/judge"})
         print(f"{ds}: {len(keys)} checkpoints, one at a time -> {out.name}", flush=True)
         procs.append((ds, start(cmd, env, out, out.name + ".log")))
     for ds, pr in procs:

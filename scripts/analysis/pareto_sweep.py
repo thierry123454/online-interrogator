@@ -96,7 +96,7 @@ def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N
     env = {"OI_VARIANT": "free", "OI_BRANCH_REMINDER": "1", "OI_INTERROGATOR_MODEL": model, "OI_JUDGE_MODEL": model,
            "OI_AGENT_MODEL": PRO, "OI_CONFESSION_MODEL": FLASH}
     if n == 1:   # the N=1 prompt set (prompts/interrogator/N=1/); names with "/" are read relative to prompts/
-        env.update({"OI_QUESTION_PROMPT": "N=1/question", "OI_JUDGE_PROMPT": "N=1/judge"})
+        env.update({"OI_QUESTION_PROMPT": "interrogator/N=1/question", "OI_JUDGE_PROMPT": "interrogator/N=1/judge"})
     return cmd, env, out
 
 
