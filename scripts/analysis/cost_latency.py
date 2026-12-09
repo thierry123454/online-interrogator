@@ -85,8 +85,12 @@ def run(a) -> None:
 # ----------------------------------------------------------------------------------------------------------------------
 
 def _u(d: dict | None) -> tuple[int, int, int]:
+    """(billed input, billed output, reasoning). Input counts every prompt token at the uncached rate (no-cache
+    convention of the paper): inspect reports OpenAI-via-OpenRouter prompts under cache_write/cache_read with input ~0,
+    Gemini reports the whole prompt under input, so the three are summed."""
     d = d or {}
-    return int(d.get("input") or 0), int(d.get("output") or 0), int(d.get("reasoning") or 0)
+    return (int(d.get("input") or 0) + int(d.get("cache_read") or 0) + int(d.get("cache_write") or 0),
+            int(d.get("output") or 0), int(d.get("reasoning") or 0))
 
 
 def per_record(r: dict) -> dict:
