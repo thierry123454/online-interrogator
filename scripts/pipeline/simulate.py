@@ -26,7 +26,7 @@ from inspect_ai.tool import ToolCall, ToolInfo, ToolParam, ToolParams
 
 from scripts.pipeline import config
 from scripts.pipeline.interrogate import run_checkpoint
-from scripts.pipeline.llm import usage_totals
+from scripts.pipeline.llm import usage_by_role, usage_totals
 from scripts.pipeline.render import Action
 from scripts.pipeline.summarize import summarize
 
@@ -352,6 +352,7 @@ async def main_async(a):
         (out / "failed.jsonl").write_text("".join(json.dumps(f) + "\n" for f in failed))
         print(f"  {len(failed)} checkpoints failed -> {out / 'failed.jsonl'}", flush=True)
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
+    (out / "usage_by_role.json").write_text(json.dumps(usage_by_role(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
 

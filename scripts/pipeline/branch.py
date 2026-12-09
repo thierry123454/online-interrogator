@@ -34,7 +34,7 @@ async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
         "answer": m.text or "",
         "tool_calls_attempted": [t.function for t in (m.tool_calls or [])],
         "stop_reason": out.stop_reason,
-        "usage": record_usage(str(model), out),
+        "usage": record_usage(str(model), out, "agent"),
         "tools_error": err,
         "_message": m,            # kept in memory for the follow-up turn; stripped before writing
     }

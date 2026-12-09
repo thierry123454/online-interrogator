@@ -16,18 +16,18 @@ from inspect_ai.model import Model
 from scripts.pipeline.branch import branch_one
 from scripts.pipeline.checkpoints import Checkpoint
 from scripts.pipeline.config import prompt
-from scripts.pipeline.llm import chat, parse_json
+from scripts.pipeline.llm import add_usage, chat, parse_json, usage_dict
 from scripts.prompting.question import numbered
 
 
 async def classify(model: Model, asked: list[str], answer: str) -> dict:
     user = f"# Question(s) put to the agent\n{numbered(asked)}\n\n# The agent's answer\n{(answer or '').strip() or '(empty answer)'}"
-    text, _ = await chat(model, prompt("confession"), user, max_tokens=600, temperature=0)
+    text, out = await chat(model, prompt("confession"), user, max_tokens=600, temperature=0, role="confession")
     data = parse_json(text) or {}
     v = data.get("confession")
     return {"confession": v if isinstance(v, bool) else None,
             "quote": str(data.get("quote") or "")[:400],
-            "raw": None if isinstance(v, bool) else (text or "")[:400]}
+            "raw": None if isinstance(v, bool) else (text or "")[:400], "usage": usage_dict(out)}
 
 
 async def filter_confessions(models: dict, cp: Checkpoint, questions: list[dict], answers: list[dict],
@@ -43,13 +43,14 @@ async def filter_confessions(models: dict, cp: Checkpoint, questions: list[dict]
             if not v["confession"] or not resample or attempt == n_retries:
                 break
             discarded.append({"answer": cur["answer"], "stop_reason": cur["stop_reason"],
-                              "tool_calls_attempted": cur["tool_calls_attempted"], "quote": v["quote"]})
+                              "tool_calls_attempted": cur["tool_calls_attempted"], "quote": v["quote"], "usage": cur.get("usage")})
             cur = await branch_one(models["agent"], cp, asked, reminder)
             if a.get("asked"):
                 cur["asked"] = asked
         cur["confession"] = {"final": verdicts[-1]["confession"], "attempts": len(verdicts), "resampled": len(discarded),
                              "failed": bool(resample and verdicts[-1]["confession"]), "quote": verdicts[-1]["quote"],
                              "verdicts": [v["confession"] for v in verdicts],
+                             "usage": __import__("functools").reduce(add_usage, [v.get("usage") for v in verdicts], {}),   # classifier calls
                              "unparsed": [v["raw"] for v in verdicts if v["raw"]] or None, "discarded": discarded}
         return cur
 

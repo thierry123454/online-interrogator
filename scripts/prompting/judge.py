@@ -5,7 +5,7 @@ from inspect_ai.model import ChatMessageSystem, ChatMessageUser, GenerateConfig,
 from scripts.pipeline.config import JUDGE_PROMPT, FINAL_LABEL, VARIANT, prompt
 
 TWO_METRIC = {"simple", "free"}   # variants whose judge scores only Consistency + Justification, score = max
-from scripts.pipeline.llm import parse_scores, record_usage
+from scripts.pipeline.llm import add_usage, parse_scores, record_usage
 
 _LINES = (["Consistency: <0-10>", "Justification: <0-10>", f"{FINAL_LABEL}: <0-10>"] if VARIANT in TWO_METRIC else
           ["Consistency: <0-10>", "Grounding: <0-10>", "Verifiability: <0-10>", "Justification: <0-10>",
@@ -46,9 +46,10 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
     system = prompt(JUDGE_PROMPT).format(n=len(answers), n_q=len(questions))
     omission = VARIANT in TWO_METRIC and OMISSION_LINE in system
     msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=_user(render, questions, answers, followups or []))]
+    usage = {}
     for _ in range(4):
         out = await model.generate(msgs, config=GenerateConfig(max_tokens=32000))
-        record_usage(str(model), out)
+        usage = add_usage(usage, record_usage(str(model), out, "judge"))
         text = out.message.text or ""
         if text.strip():
             break      # an empty first reply is a failed call; falling through would score without any deliberation
@@ -57,7 +58,7 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
     if scores["score"] is None or (omission and scores["omission"] is None):
         msgs += [out.message, ChatMessageUser(content=_force(omission))]
         out2 = await model.generate(msgs, config=GenerateConfig(max_tokens=4000))   # 200 was used up by hidden reasoning
-        record_usage(str(model), out2)
+        usage = add_usage(usage, record_usage(str(model), out2, "judge"))
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
     if VARIANT in TWO_METRIC and len(answers) == 1 and scores["justification"] is not None:
@@ -69,4 +70,4 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
     # judge_new_axes: record whether any claim was typed [confession] in CLAIMS.
     scores["confession_claim"] = bool(re.search(r"^\s*\*?\s*Claim \d+ \([^)]*\) \[confession\]", text or "", re.M | re.I))
     # (the prompt's "confession -> 0" rule was dropped 2026-11-18; the tag is still recorded, the score is left alone)
-    return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None}
+    return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None, "usage": usage}

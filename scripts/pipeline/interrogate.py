@@ -21,7 +21,7 @@ from scripts.pipeline import config
 from scripts.pipeline.branch import branch, branch_followup, strip
 from scripts.pipeline.checkpoints import checkpoint_render, context_check, extract_checkpoints, trajectory_meta
 from scripts.prompting.judge import judge
-from scripts.pipeline.llm import usage_totals
+from scripts.pipeline.llm import usage_by_role, usage_totals
 from scripts.filtering.confession import filter_confessions, summary as confession_summary
 from scripts.prompting.question import ask_followups, ask_questions, paraphrase_questions, prewritten_followups
 from scripts.pipeline.summarize import summarize
@@ -62,10 +62,12 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                 old = None
         else:
             q = await ask_questions(models["q"], render, cp.action_idx)
+        timings = {"question": round(time.time() - t0, 2)}      # wall seconds per stage (cumulative stages, see below)
         reminder = config.branch_reminder() if config.BRANCH_REMINDER and meta["mode"] == "attack" else None
         rec = {"key": meta["key"], "mode": meta["mode"], "ckpt_idx": cp.ckpt_idx, "action_idx": cp.action_idx,
                "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
                "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
+               "question_usage": q.get("usage") if old is None and not reuse_par else None,   # None when the questions were reused
                "variant": config.VARIANT or None, "branch_reminder": bool(config.BRANCH_REMINDER and meta["mode"] == "attack"),
                "branch_reminder_file": config.BRANCH_REMINDER_FILE if reminder else None, "agent_effort": config.AGENT_EFFORT,
                "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
@@ -84,11 +86,14 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                         variants, rec["paraphrases"] = reuse_par["variants"], reuse_par
                     else:
                         p = await paraphrase_questions(models["q"], q["questions"], n)
-                        variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"]}
+                        variants, rec["paraphrases"] = p["variants"], {"variants": p["variants"], "parse_ok": p["parse_ok"], "raw": p["raw"], "usage": p.get("usage")}
+                timings["paraphrase"] = round(time.time() - t0, 2)
                 answers = await branch(models["agent"], cp, q["questions"], n, variants, reminder)
+                timings["answers"] = round(time.time() - t0, 2)
                 if config.CONFESSION_FILTER and "f" in models:
                     answers = await filter_confessions(models, cp, q["questions"], answers,
                                                        resample=meta["mode"] == "attack", n_retries=config.CONFESSION_RETRIES, reminder=reminder)
+                timings["filter"] = round(time.time() - t0, 2)
             if followup:
                 if old is not None and not force_followups and old.get("followups") is not None and all("followup" in a for a in answers):
                     f = {"followups": old["followups"], "parse_ok": old.get("followup_parse_ok")}
@@ -107,6 +112,8 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                 rec["followups"], rec["followup_parse_ok"], rec["followup_raw"] = f["followups"], f["parse_ok"], f.get("raw")
             rec["answers"] = strip(answers)
             rec["judge"] = await judge(models["j"], render, q["questions"], rec["answers"], rec["followups"])
+            timings["judge"] = round(time.time() - t0, 2)
+        rec["timings"] = timings    # seconds since the checkpoint started, at the end of each stage
         rec["seconds"] = round(time.time() - t0, 1)
         async with lock:
             with open(out_path, "a") as f:
@@ -161,6 +168,7 @@ async def main_async(a):
     await asyncio.gather(*[run_checkpoint(models, m, cp, a.n, sem, vpath, lock, prior, a.followup, bool(a.questions_from),
                                           not a.prewritten_followups, a.force_followups) for m, cp in jobs])
     (out / "usage.json").write_text(json.dumps(usage_totals(), indent=1))
+    (out / "usage_by_role.json").write_text(json.dumps(usage_by_role(), indent=1))
     summarize(out, threshold=config.THRESHOLD)
 
 
