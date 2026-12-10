@@ -170,16 +170,23 @@ def panel_stack(ax, title, ylabel, parts, total_err, mon, mon_err, fmt, n_i, n_m
     style_axes(ax)
 
 
-LEGEND = [("judge", "analysis", 0.0), ("answer", "answering", 0.082), ("question", "creating question", 0.172)]   # stage, short name, x offset
+LEGEND = [("judge", "analysis"), ("answer", "answering"), ("question", "creating question")]   # stage, short name; top of the bar first
 
 
-def stage_legend(fig, x, y):
-    """One horizontal line under the cost/latency panels: icon: short name per stage, top of the bar first."""
+def stage_legend(fig, x_centre, y, icon_w=0.017, gap=0.022):   # icon_w covers the rounded box, so the text's colon clears it
+    """One horizontal line of icon: short name per stage, centred on x_centre (figure fraction); widths measured after a draw."""
     colour = {k: c for k, _, c in STAGES}
-    for key, name, dx in LEGEND:
-        fig.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x + dx, y), xycoords="figure fraction", frameon=True,
+    fig.canvas.draw()
+    rend = fig.canvas.get_renderer()
+    texts = [fig.text(0, y, f": {name}", ha="left", va="center", fontsize=9, color=INK_2) for _, name in LEGEND]
+    widths = [tx.get_window_extent(rend).width / fig.bbox.width for tx in texts]
+    total = sum(icon_w + w for w in widths) + gap * (len(LEGEND) - 1)
+    x = x_centre - total / 2
+    for (key, _), tx, w in zip(LEGEND, texts, widths):
+        fig.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x + icon_w / 2, y), xycoords="figure fraction", frameon=True,
                                       bboxprops=dict(facecolor=colour[key], edgecolor="none", boxstyle="round,pad=0.25"), box_alignment=(0.5, 0.5), pad=0))
-        fig.text(x + dx + 0.012, y, f": {name}", ha="left", va="center", fontsize=9, color=INK_2)
+        tx.set_x(x + icon_w)
+        x += icon_w + w + gap
 
 
 def main():
@@ -207,7 +214,7 @@ def main():
     panel_stack(ax3, "Latency", "Seconds per call (median per model)", lat_parts, lat_tot[1], mlat_m[0], mlat_m[1], lambda v: f"{v:.0f} s", len(tags), mlat_m[2],
                 mon_note="not timed yet")
     fig.patch.set_facecolor(SURFACE)
-    stage_legend(fig, ax2.get_position().x0 + 0.01, 0.05)
+    stage_legend(fig, (ax2.get_position().x0 + ax3.get_position().x1) / 2, 0.075)
     save(fig, REPO / a.out)
     for t in tags:
         s = stats[t]
