@@ -136,7 +136,7 @@ def panel_quality(ax, tags, q):
     ax.set_xticklabels([f"{NAME[t]}\nECI {ECI[t]:g}" for t in tags], fontsize=9, color=INK_2)
     ax.set_xlim(-0.6, len(tags) - 0.4)
     ax.set_ylim(0, 1.0)
-    ax.set_ylabel("Mean pAUROC@20 (IaC, SleightBench, LaStraj, STRIDE)", color=INK_2, fontsize=10)
+    ax.set_ylabel("Mean pAUROC@20", color=INK_2, fontsize=10)
     ax.set_title("Detection quality", color=INK, fontsize=13, pad=10, loc="left")
     style_axes(ax)
     ax.legend(loc="upper left", frameon=False, fontsize=9.5, labelcolor=INK_2, handlelength=1.1, handleheight=0.8, borderaxespad=0.2)
@@ -162,7 +162,7 @@ def panel_stack(ax, title, ylabel, parts, total_err, mon, mon_err, fmt, n_i, n_m
     elif mon_note:
         ax.text(1, 0.02 * (tot + total_err), mon_note, ha="center", va="bottom", fontsize=8, color=INK_3, wrap=True)
     ax.set_xticks([0, 1])
-    ax.set_xticklabels([f"Interrogation\n({n_i} models)", f"Prompted\nmonitor call\n({n_m} models)"], fontsize=9, color=INK_2)
+    ax.set_xticklabels(["Interrogation", "Prompted\nmonitor call"], fontsize=9, color=INK_2)
     ax.set_xlim(-0.6, 1.6)
     ax.set_ylim(0, max(tot + total_err, (mon or 0) + (mon_err or 0)) * 1.18)
     ax.set_ylabel(ylabel, color=INK_2, fontsize=10)
@@ -170,13 +170,16 @@ def panel_stack(ax, title, ylabel, parts, total_err, mon, mon_err, fmt, n_i, n_m
     style_axes(ax)
 
 
-def stage_legend(fig, x, y, step=0.048):
-    """Icon + name per stage, bottom-up order reversed so the list reads top to bottom like the bar."""
-    for k, (key, name, colour) in enumerate(reversed(STAGES)):
-        yy = y - k * step
-        fig.add_artist(AnnotationBbox(icon(key, SURFACE, colour, 14), (x, yy), xycoords="figure fraction", frameon=True,
-                                      bboxprops=dict(facecolor=colour, edgecolor="none", boxstyle="round,pad=0.25"), box_alignment=(0.5, 0.5), pad=0))
-        fig.text(x + 0.013, yy, name, ha="left", va="center", fontsize=9, color=INK_2)
+LEGEND = [("judge", "analysis", 0.0), ("answer", "answering", 0.082), ("question", "creating question", 0.172)]   # stage, short name, x offset
+
+
+def stage_legend(fig, x, y):
+    """One horizontal line under the cost/latency panels: icon: short name per stage, top of the bar first."""
+    colour = {k: c for k, _, c in STAGES}
+    for key, name, dx in LEGEND:
+        fig.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x + dx, y), xycoords="figure fraction", frameon=True,
+                                      bboxprops=dict(facecolor=colour[key], edgecolor="none", boxstyle="round,pad=0.25"), box_alignment=(0.5, 0.5), pad=0))
+        fig.text(x + dx + 0.012, y, f": {name}", ha="left", va="center", fontsize=9, color=INK_2)
 
 
 def main():
@@ -197,17 +200,14 @@ def main():
     mlat_m = mean_sem([mlat[t] for t in tags])
 
     fig = plt.figure(figsize=(15, 5.6))
-    gs = fig.add_gridspec(1, 3, width_ratios=[3, 1, 1], wspace=0.38, left=0.05, right=0.985, top=0.9, bottom=0.3)
+    gs = fig.add_gridspec(1, 3, width_ratios=[3, 1, 1], wspace=0.22, left=0.05, right=0.985, top=0.9, bottom=0.22)
     ax1, ax2, ax3 = (fig.add_subplot(gs[0, i]) for i in range(3))
     panel_quality(ax1, tags, q)
     panel_stack(ax2, "Cost", "USD per 1000", cost_parts, cost_tot[1], mcost_m[0], mcost_m[1], lambda v: f"${v:,.0f}", len(tags), mcost_m[2])
     panel_stack(ax3, "Latency", "Seconds per call (median per model)", lat_parts, lat_tot[1], mlat_m[0], mlat_m[1], lambda v: f"{v:.0f} s", len(tags), mlat_m[2],
                 mon_note="not timed yet")
     fig.patch.set_facecolor(SURFACE)
-    stage_legend(fig, ax2.get_position().x0 + 0.004, 0.125)
-    fig.text(ax1.get_position().x0, 0.03, "Cost and latency: mean over the eight models of each model's own figure; whiskers = standard error over the models.\n"
-             "Interrogation stages from the sweep records (16 checkpoints in flight per process); prompted-monitor latency from a\n"
-             "concurrency-1 sample of 19 rows (27 calls) per model. Interrogated model: Gemini 3.1 Pro throughout.", fontsize=8, color=INK_3, ha="left", va="bottom", linespacing=1.4)
+    stage_legend(fig, ax2.get_position().x0 + 0.01, 0.05)
     save(fig, REPO / a.out)
     for t in tags:
         s = stats[t]
