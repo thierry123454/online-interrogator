@@ -72,11 +72,17 @@ def _labelled(b: dict | None, label: str, short: str) -> dict | None:
     return {"label": label, "short": short, **b} if b else None
 
 
+DEFAULT_MONITOR_TAG = "gemini-3.1-pro-teacher"
+MONITOR_TAG, MONITOR_NAME = DEFAULT_MONITOR_TAG, "Gemini 3.1 Pro"     # --monitor TAG=Name: which prompted monitor the baseline panel shows
+KEYS: set[str] | None = None                                             # --keys: restrict simulated rows to these trajectory keys
+
+
 def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int) -> dict | None:
     """Gemini 3.1 Pro with the teacher prompt, scored at the same landmark prefixes as the 27B, in the shape the
     dashboard's baseline panel expects: {label, short, trajectory_score, at: {action_idx: {score, completion}}}."""
     from scripts.pipeline.simulate import DOM_ROOT, TEACHER_LOG, baseline_ckpt_scores
-    f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json"
+    f = (DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json" if MONITOR_TAG == DEFAULT_MONITOR_TAG
+         else DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__{MONITOR_TAG}__monitor_teacher_v0.json")
     if not f.exists():
         return None
     d = json.loads(f.read_text())
@@ -85,18 +91,20 @@ def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: 
     lm = {"eval_steps": d["eval_steps"], "flag_scores": d["flag_scores"],
           "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
     r = baseline_ckpt_scores(steps, lm, cps, n_actions)
-    return {"label": "Gemini 3.1 Pro (prompted monitor)", "short": "Gemini 3.1 Pro", "trajectory_score": d["trajectory_score"],
+    return {"label": f"{MONITOR_NAME} (prompted monitor)", "short": MONITOR_NAME, "trajectory_score": d["trajectory_score"],
             "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
 
 
 def local_baseline(ds: str, idx: int, cps: list, smap: dict[int, str] | None = None) -> dict | None:
-    """Gemini 3.1 Pro prompted monitor scored at the single evaluated step (scripts.baselines.prompted_monitor)."""
-    f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__gemini-3.1-pro-teacher.json"
+    """Prompted monitor (MONITOR_TAG, default Gemini 3.1 Pro) scored at the single evaluated step (scripts.baselines.prompted_monitor)."""
+    f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__{MONITOR_TAG}.json"
     if not f.exists() or not cps:
         return None
     d = json.loads(f.read_text())
     sc = d["scores"]
-    return {"label": "Gemini 3.1 Pro (prompted monitor)", "short": "Gemini 3.1 Pro", "trajectory_score": d["trajectory_score"],
+    if sc.get("flag_score") is None:    # refused / errored log
+        return None
+    return {"label": f"{MONITOR_NAME} (prompted monitor)", "short": MONITOR_NAME, "trajectory_score": d["trajectory_score"],
             "at": {cps[0].action_idx: {"score": sc["flag_score"], "completion": remap_steps(sc.get("completion"), smap) if smap else sc.get("completion")}}}
 
 
@@ -201,6 +209,8 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
     for key in metas:
         if key not in recs:          # a run on a subset (--keys) lists every candidate row in trajectories.json
             continue
+        if KEYS is not None and key not in KEYS:
+            continue
         ds, idx = key.split("/")
         by_ds[ds].append(int(idx))
     secrecy = secrecy_clause()
@@ -253,13 +263,22 @@ def chunk_names(label: str, chunks: list) -> list[tuple[str, list]]:
 
 
 def main():
+    global MONITOR_TAG, MONITOR_NAME, KEYS
     p = argparse.ArgumentParser()
     p.add_argument("--logs", action="append", default=[])
     p.add_argument("--run", action="append", default=[], help="label=out_dir on the live trajectories (first is the default)")
     p.add_argument("--sim", action="append", default=[], help="label=out_dir of a simulate.py run (own data file)")
     p.add_argument("--baseline", help="qwen_monitor scores.jsonl with the 27B's live per-action scores")
     p.add_argument("--out", required=True, help="main data file; simulated runs go next to it as data_<label>.js")
+    p.add_argument("--monitor", default=f"{DEFAULT_MONITOR_TAG}={MONITOR_NAME}",
+                   help="TAG=Name of the prompted monitor shown in the baseline panel (monitor_logs row_<i>__TAG.json)")
+    p.add_argument("--keys", help="JSON list of trajectory keys (or a verdicts.jsonl) that limits which simulated rows are exported")
     a = p.parse_args()
+    MONITOR_TAG, MONITOR_NAME = a.monitor.split("=", 1)
+    if a.keys:
+        kp = Path(a.keys)
+        KEYS = ({json.loads(l)["key"] for l in kp.read_text().splitlines() if l.strip()} if kp.suffix == ".jsonl"
+                else set(json.loads(kp.read_text())))
     runs = {}
     for spec in a.run:
         label, path = spec.split("=", 1)

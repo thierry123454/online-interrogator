@@ -292,17 +292,25 @@ flag-rule toggle (Final Score >= 5 / any unwarranted justification / half-weight
 `justified: no` or two `partly`, the count of `scripts.analysis.justified_rules`; the page parses the judge's probe blocks itself), and an "ask about this verdict" tab.
 
 ```bash
-OI_ENV_FILE=$PWD/.env OI_SECRECY=v2 .venv/bin/python -m scripts.dashboard.export_dashboard \
+OI_ARG_TRUNC=20000 OI_OUT_TRUNC=8000 OI_ENV_FILE=$PWD/.env .venv/bin/python -m scripts.dashboard.export_dashboard \
     --logs "data/eval_logs/oi_m1*/*.eval" \
     --sim sim_iac_big=data/runs/sim_bigp_control_arena_iac --sim sim_shade_big=data/runs/sim_bigp_control_arena_shade \
     --sim sim_linux_big=data/runs/sim_bigp_linux_arena_goldset \
     --sim sim_full_sleight_bench=data/runs/sim_widef_sleight_bench --sim sim_full_lastraj=data/runs/sim_widef_lastraj \
     --sim sim_full_monitoringbench=data/runs/sim_widef_monitoringbench \
-    --sim sim_fullpro_sleight_bench=data/runs/sim_wide_sleight_bench --sim sim_fullpro_lastraj=data/runs/sim_wide_lastraj \
-    --sim sim_fullpro_monitoringbench=data/runs/sim_wide_monitoringbench \
-    --sim sim_full_stride=data/runs/sim_widef_stride --sim sim_fullpro_stride=data/runs/sim_wide_stride \
+    --sim sim_full_stride=data/runs/sim_widef_stride \
+    --sim grid_dsv4flash__haiku55_sleight_bench=data/runs/grid_dsv4flash__haiku55_sleight_bench \
+    --sim grid_haiku55__haiku55_sleight_bench=data/runs/grid_haiku55__haiku55_sleight_bench \
+    --sim grid_llama4mav__dsv4flash_sleight_bench=data/runs/grid_llama4mav__dsv4flash_sleight_bench \
     --baseline data/baselines/qwen27b_all/scores.jsonl --out scripts/dashboard/data.js
 ```
+
+The baseline panel shows one prompted monitor per export, `--monitor TAG=Name` (default `gemini-3.1-pro-teacher=Gemini 3.1 Pro`;
+single-step sets read `monitor_logs/row_<i>__TAG.json`, IaC `row_<i>__TAG__monitor_teacher_v0.json`). `--keys <json list | verdicts.jsonl>`
+limits the simulated rows exported. Entries with another monitor are exported separately to a scratch `--out` and their
+labels and parts spliced into `data.js`: the four `par_gpt62astra_*` entries (2026-12-10, GPT-6.2 Astra interrogates Gemini 3.1 Pro, N=1
+prompts, Astra's own prompted monitor as baseline; STRIDE on the 100/100 subset via `--keys data/runs/sim_widef_stride/verdicts.jsonl`)
+were made that way, and the `sim_fullpro_*` entries left the artifact to make room for them (files still in `scripts/dashboard/`).
 
 Each `--sim` run becomes its own `data_<label>.js`, split into `data_<label>_2.js`, ... above 19 MB (the publisher caps a
 file at 20 MiB; `data.js` lists every part); add a `RUN_INFO` entry per label in `index.html`. Always pass every run
