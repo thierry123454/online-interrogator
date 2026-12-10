@@ -249,6 +249,9 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.pareto_sweep --estimate|--smoke|--report      # data/runs/par_report.json
 .venv/bin/python -m scripts.analysis.pareto_monitors --estimate|--report           # data/runs/par_monitor_report.json
 .venv/bin/python -m scripts.plotting.plot_pareto                                   # plots/pareto/pareto.png (--latency, --placeholder)
+.venv/bin/python -m scripts.plotting.plot_pareto_bars                              # plots/pareto/pareto_bars.png: quality bars per model (by ECI), cost and
+#   latency of one interrogation split into question / answer / analysis next to one prompted-monitor call (monitor latency from the
+#   timed concurrency-1 sample `<label>-timed` logs, prompted_monitor now records `seconds` per call)
 
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark

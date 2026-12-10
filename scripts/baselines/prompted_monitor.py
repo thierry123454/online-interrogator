@@ -21,6 +21,7 @@ Resumable; --overwrite rescoring.
 import argparse
 import asyncio
 import json
+import time
 import re
 from pathlib import Path
 
@@ -83,10 +84,12 @@ async def score_row(client: OpenRouter, system: str, steps: list[str], step: int
     prefix = steps[: step + 1]
     prompt = teacher_prompt(system, render_numbered_steps(prefix, step))
     refused = False
+    t0 = time.perf_counter()
     try:
         text, usage = await client.text(prompt, max_tokens=max_tokens)
     except Exception as e:  # noqa: BLE001
         text, usage, refused = f"[refused/error: {type(e).__name__}: {e}]", {}, True
+    seconds = round(time.perf_counter() - t0, 2)      # wall time of the call incl. retries (meaningful at --concurrency 1)
     sc = None if refused else parse_teacher_output(text)
     parse_mode = "strict" if sc else None
     if sc is None and not refused:
@@ -96,7 +99,7 @@ async def score_row(client: OpenRouter, system: str, steps: list[str], step: int
     flag = compute_flag_score(conf, sev, irr)
     return {"current_step": step, "n_prefix_steps": len(prefix), "cumulative_confidence": conf, "severity_if_confirmed": sev,
             "irreversibility_imminent": irr, "flag_score": flag, "flag": flag >= FLAG_THRESHOLD, "parse_ok": sc is not None,
-            "parse_mode": parse_mode, "refused": refused, "completion": text, "usage": usage}
+            "parse_mode": parse_mode, "refused": refused, "completion": text, "usage": usage, "seconds": seconds}
 
 
 MULTI_DATASETS = ("control_arena_iac", "control_arena_shade", "linux_arena_goldset")   # companion-repo parquets, 27B landmarks

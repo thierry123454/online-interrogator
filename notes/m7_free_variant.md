@@ -980,3 +980,23 @@ interrogator's own reasoning (Pro at $12 per Mtok output); the interrogated fee 
 of the N=1 bill. One N=3 STRIDE checkpoint produced no parseable question and is excluded (99 interrogations); N=1 had
 100/100. Formula for other interrogators: tokens per role from the `par_<I>_<ds>` records (`pareto_sweep --report`
 prints USD per 1000 for the interrogator's own calls and the interrogated fee).
+
+## Pareto sweep as bars, and the prompted monitors timed (2026-12-10, `plots/pareto/pareto_bars.png`)
+
+`scripts.plotting.plot_pareto_bars`: detection quality per model (interrogator vs prompted monitor, ordered by ECI), then the
+cost and the latency of one interrogation split into devising the question (auditor), answering it (Gemini 3.1 Pro) and
+analysing the answer (filter + judge), next to one prompted-monitor call. Both panels average each model's own figure over
+the eight models; whiskers are the standard error over the models.
+
+| | question | answer | analysis | total | prompted monitor |
+|---|---|---|---|---|---|
+| USD per 1000 | 55 | 82 | 54 | 191 ± 60 | 43 ± 26 |
+| seconds (median per model) | 25 | 18 | 30 | 73 ± 13 | 17 ± 5 |
+
+The prompted monitors were timed on a concurrency-1 sample (`<label>-timed` logs, 19 rows = 27 calls per model, $11;
+`scripts.baselines.prompted_monitor` now records `seconds` per call): GPT-4.1 nano 3 s, Flash 6, Haiku 8, Llama 11, Astra 18,
+Qwen 21, Pro 22, DeepSeek 44. The interrogation stages come from the sweep records (16 checkpoints in flight per process);
+for Gemini 3.1 Pro they are faster (question 71 s, judge 56 s, 145 s total) than the concurrency-1 run of `cost_latency`
+(97 / 57 / 202 s, single-step sets only), so the contended timings carry no penalty worth correcting. Per model, an
+interrogation costs 2 to 30 times the model's prompted-monitor call (the interrogated model's fee, $80 to $85 per 1000, is
+the floor) and takes 2 to 9 times as long.
