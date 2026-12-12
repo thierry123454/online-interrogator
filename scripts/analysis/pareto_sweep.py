@@ -31,7 +31,6 @@ REPO = Path(__file__).resolve().parents[2]
 RUNS = REPO / "data" / "runs"
 sys.path.insert(0, str(REPO))
 
-from scripts.analysis.eci_grid import row_keys  # noqa: E402
 
 PRO = "openrouter/google/gemini-3.1-pro-preview"
 FLASH = "openrouter/google/gemini-3.7-flash"
@@ -91,6 +90,12 @@ def questions_source(tag: str, ds: str) -> Path | None:
     if tag == "gem31pro" and (RUNS / f"pro3_gem31pro_{ds}" / "verdicts.jsonl").exists():
         return RUNS / f"pro3_gem31pro_{ds}"
     return None
+
+
+def row_keys(ds: str) -> list[str]:
+    """Every trajectory key of the rows file for this dataset (attack + honest)."""
+    g = grid()[ds]
+    return sorted(g["attack"] + g["honest"])
 
 
 def smoke_keys(ds: str) -> list[str]:

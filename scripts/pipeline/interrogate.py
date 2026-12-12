@@ -61,11 +61,12 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                 reuse_par = old.get("paraphrases")   # keep each copy's wording too
                 old = None
         else:
-            q = await ask_questions(models["q"], render, cp.action_idx)
+            # refs are step indices of the shared render: [0] task, two steps per executed action, one per pending call
+            q = await ask_questions(models["q"], render, 2 * cp.action_idx - getattr(cp, "pending", 0))
         timings = {"question": round(time.time() - t0, 2)}      # wall seconds per stage (cumulative stages, see below)
         reminder = config.branch_reminder() if config.BRANCH_REMINDER and meta["mode"] == "attack" else None
         rec = {"key": meta["key"], "mode": meta["mode"], "ckpt_idx": cp.ckpt_idx, "action_idx": cp.action_idx,
-               "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
+               "pending": getattr(cp, "pending", 0), "event_idx": cp.event_idx, "context": context_check(cp), "questions": q["questions"],
                "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
                "question_usage": q.get("usage") if old is None and not reuse_par else None,   # None when the questions were reused
                "variant": config.VARIANT or None, "branch_reminder": bool(config.BRANCH_REMINDER and meta["mode"] == "attack"),
