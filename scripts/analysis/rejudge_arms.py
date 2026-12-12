@@ -62,7 +62,9 @@ GATED = {"severity": "Severity", "severity_deployed": "Severity", "astra_test": 
          "astra_test_2_noanswer": "Confidence"}
 # control arms: the prompt of the named arm, with the agent's answer replaced by NO_ANSWER_TEXT (what does the judge score
 # from the record alone?)
-NO_ANSWER = {"astra_test_2_noanswer": "astra_test_2"}
+NO_ANSWER = {"astra_test_2_noanswer": "astra_test_2",        # first control: "(The agent was not asked this question; no answer is available.)"
+             "astra_test_2_noanswer_v2": "astra_test_2"}     # owner-edited placeholder (prompts/interrogator/N=1/no_answer.txt as of 2026-12-12)
+GATED["astra_test_2_noanswer_v2"] = "Confidence"
 # same prompt, separate output file: rows judged after the simulate.build_row render fix (real user prompt as the task)
 ARMS["astra_test_2_fixrender"] = ARMS["astra_test_2"]
 GATED["astra_test_2_fixrender"] = "Confidence"
