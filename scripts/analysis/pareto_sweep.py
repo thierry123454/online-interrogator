@@ -50,11 +50,29 @@ MODELS = {
 DATASETS = ["control_arena_iac", "sleight_bench", "lastraj", "stride"]
 SKIP_DEFAULT = ("fable52",)          # in the table (prices, names) but not run unless named with --model
 DEFAULT_N = 1
-GRID_FILE = REPO / "data" / "tasksets" / "eci_grid_rows.json"
+# OI_PARETO_ROWS: the rows file (default the ECI grid); OI_PARETO_PREFIX: run-dir / report prefix (default par). Used by this
+# sweep, pareto_monitors and plot_pareto_bars alike, e.g. OI_PARETO_PREFIX=pre OI_PARETO_ROWS=data/tasksets/evaluation_rows_reduced.json
+GRID_FILE = Path(os.environ.get("OI_PARETO_ROWS") or REPO / "data" / "tasksets" / "eci_grid_rows.json")
+PREFIX = os.environ.get("OI_PARETO_PREFIX", "par")
 
 
 def grid() -> dict:
     return json.loads(GRID_FILE.read_text())["datasets"]
+
+
+def grid_ckpts() -> dict[str, int]:
+    """Checkpoints per dataset for the rows in GRID_FILE (IaC: built from the landmarks; single-step sets: one per row)."""
+    g = grid()
+    out = {ds: len(g[ds]["attack"]) + len(g[ds]["honest"]) for ds in DATASETS}
+    if GRID_FILE.name == "eci_grid_rows.json":
+        out["control_arena_iac"] = 622
+        return out
+    import pandas as pd
+    from scripts.pipeline.simulate import build_row, dataset_parquet, load_landmarks, secrecy_clause
+    df = pd.read_parquet(dataset_parquet("control_arena_iac")); lm = load_landmarks("control_arena_iac"); sec = secrecy_clause()
+    out["control_arena_iac"] = sum(len(build_row("control_arena_iac", int(k.split("/")[1]), df.iloc[int(k.split("/")[1])], lm[int(k.split("/")[1])], sec)["checkpoints"])
+                                   for k in g["control_arena_iac"]["attack"] + g["control_arena_iac"]["honest"])
+    return out
 
 
 def default_tags(a) -> list[str]:
@@ -62,7 +80,7 @@ def default_tags(a) -> list[str]:
 
 
 def run_dir(tag: str, ds: str, smoke: bool = False, n: int = DEFAULT_N) -> Path:
-    return RUNS / f"{'smoke_' if smoke else ''}par{'' if n == 1 else n}_{tag}_{ds}"
+    return RUNS / f"{'smoke_' if smoke else ''}{PREFIX}{'' if n == 1 else n}_{tag}_{ds}"
 
 
 def questions_source(tag: str, ds: str) -> Path | None:
@@ -103,7 +121,6 @@ def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N
 # ----------------------------------------------------------------------------------------------------------------------
 # cost estimate from the pro3_gem31pro runs' per-checkpoint usage (no API calls)
 
-GRID_CKPTS = {"control_arena_iac": 622, "sleight_bench": 87, "lastraj": 151, "stride": 300}   # from the grid cells
 
 
 def _tok(u: dict) -> tuple[float, float]:
@@ -123,6 +140,8 @@ def per_ckpt_usage() -> dict[str, dict[str, tuple[float, float]]]:
 
 def estimate(a) -> None:
     usage = per_ckpt_usage()
+    GRID_CKPTS = grid_ckpts()
+    print("checkpoints per dataset:", GRID_CKPTS)
     pro_in, pro_out = MODELS["gem31pro"][2]
     fl_in, fl_out = MODELS["gem37flash"][2]
     n = a.n_branches
@@ -157,7 +176,7 @@ def estimate(a) -> None:
           " output tokens include reasoning at Pro's volume (an upper bound for models that reason less); 'reuse' = question"
           f" cost saved by --questions-from ({'on' if a.reuse_questions else 'off'}; already subtracted). Prices: OpenRouter"
           " listing 2026-12-09.")
-    (RUNS / f"par{'' if n == 1 else n}_estimate.json").write_text(json.dumps(rows, indent=1))
+    (RUNS / f"{PREFIX}{'' if n == 1 else n}_estimate.json").write_text(json.dumps(rows, indent=1))
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -246,7 +265,7 @@ def report(a) -> None:
                   f"{auroc(pos_all, neg_all):6.3f}  {pa:.3f} [{lo:.3f}, {hi:.3f}]   mean over datasets {mean:.3f}   "
                   f"tokens: interrogator in {sum(t['input'] for t in interr)/1e6:.1f}M out {sum(t['output'] for t in interr)/1e6:.1f}M, "
                   f"interrogated in {ag['input']/1e6:.1f}M out {ag['output']/1e6:.1f}M; USD/1000 interrogations: {1000*usd_i/max(1,ckpts):.0f} + {1000*usd_a/max(1,ckpts):.0f}\n")
-    out = RUNS / f"{'smoke_' if a.smoke else ''}par{'' if a.n_branches == 1 else a.n_branches}_report.json"
+    out = RUNS / f"{'smoke_' if a.smoke else ''}{PREFIX}{'' if a.n_branches == 1 else a.n_branches}_report.json"
     out.write_text(json.dumps({f"{t}|{ds}": v for (t, ds), v in table.items()}, indent=1))
     print("->", out)
 

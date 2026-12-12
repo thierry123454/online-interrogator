@@ -31,6 +31,7 @@ from matplotlib.patches import Circle, FancyBboxPatch, Patch, Polygon
 from matplotlib.text import Text
 
 from scripts.analysis.cost_latency import PRICES, per_record
+from scripts.analysis.pareto_sweep import PREFIX
 from scripts.analysis.pareto_monitors import label as monitor_label
 from scripts.analysis.pareto_sweep import DATASETS, MODELS
 from scripts.pipeline.config import REPO
@@ -51,8 +52,8 @@ FLASH = next(v for k, v in PRICES.items() if "gemini-3.7-flash" in k)
 # ------------------------------------------------------------------------------------------------------------- data
 def quality() -> dict[str, tuple[float, float]]:
     """tag -> (interrogator mean pAUROC@20, prompted-monitor mean pAUROC@20)."""
-    rep = json.loads((REPO / "data" / "runs" / "par_report.json").read_text())
-    mon = json.loads((REPO / "data" / "runs" / "par_monitor_report.json").read_text())
+    rep = json.loads((REPO / "data" / "runs" / f"{PREFIX}_report.json").read_text())
+    mon = json.loads((REPO / "data" / "runs" / f"{PREFIX}_monitor_report.json").read_text())
     return {t: (rep[f"{t}|pooled"]["mean_pauroc20"], mon[f"{t}|pooled"]["mean_pauroc20"]) for t in ECI
             if f"{t}|pooled" in rep and f"{t}|pooled" in mon}
 
@@ -62,7 +63,7 @@ def sweep_stats(tag: str) -> dict:
     price = MODELS[tag][2]
     cost, lat, n = defaultdict(float), defaultdict(list), 0
     for ds in DATASETS:
-        f = REPO / "data" / "runs" / f"par_{tag}_{ds}" / "verdicts.jsonl"
+        f = REPO / "data" / "runs" / f"{PREFIX}_{tag}_{ds}" / "verdicts.jsonl"
         if not f.exists():
             continue
         for line in f.read_text().splitlines():
@@ -81,7 +82,7 @@ def sweep_stats(tag: str) -> dict:
 
 
 def monitor_cost() -> dict[str, float]:
-    mon = json.loads((REPO / "data" / "runs" / "par_monitor_report.json").read_text())
+    mon = json.loads((REPO / "data" / "runs" / f"{PREFIX}_monitor_report.json").read_text())
     return {t: mon[f"{t}|pooled"]["usd_per_1000_calls"] for t in ECI if f"{t}|pooled" in mon}
 
 

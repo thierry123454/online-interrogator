@@ -24,7 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
-from scripts.analysis.pareto_sweep import DATASETS, MODELS, RUNS, default_tags, grid, start  # noqa: E402
+from scripts.analysis.pareto_sweep import DATASETS, MODELS, PREFIX, RUNS, default_tags, grid, grid_ckpts, start  # noqa: E402
 
 LABEL = {"gem37flash": "gemini-3.7-flash-teacher", "gem31pro": "gemini-3.1-pro-teacher"}   # the strip arm's labels
 GOOGLE_CONCURRENCY = 8      # Gemini 3.7 Flash hit rate limits at 16 on IaC (117 failed calls in the strip logs)
@@ -78,7 +78,7 @@ def per_call_tokens() -> dict[str, tuple[float, float]]:
     out = {}
     for ds in DATASETS:
         acc = defaultdict(lambda: [0, 0, 0])
-        for f in glob.glob(str(REPO / "data" / "datasets" / ds / "monitor_logs" / "row_*__*.json")):
+        for f in glob.glob(str(REPO / "data" / "datasets" / ds / "monitor_logs*" / "row_*__*.json")):   # incl. archived log dirs
             d = json.loads(Path(f).read_text())
             for c in calls_of(d):
                 u = c.get("usage") or {}
@@ -90,7 +90,8 @@ def per_call_tokens() -> dict[str, tuple[float, float]]:
 
 def estimate(a) -> None:
     tok = per_call_tokens()
-    calls_per_row = {"control_arena_iac": 851 / 300, "sleight_bench": 1, "lastraj": 1, "stride": 1}
+    ck = grid_ckpts(); g = grid()
+    calls_per_row = {ds: ck[ds] / max(1, len(g[ds]["attack"]) + len(g[ds]["honest"])) for ds in DATASETS}
     total = 0.0
     print(f"{'monitor':18s} {'dataset':18s} {'have':>9s} {'missing':>7s} {'redo':>5s} {'calls':>6s} {'est $':>7s}")
     for tag in default_tags(a):
@@ -167,7 +168,7 @@ def report(a) -> None:
             print(f"{name:18s} {'POOLED':18s} {len(pos_all)}/{len(neg_all):<4d} {calls:6d} {fails:5d} {sum(s>=5 for s in pos_all):7d} {sum(s>=5 for s in neg_all):7d} "
                   f"{auroc(pos_all, neg_all):6.3f}  {pa:.3f} [{lo:.3f}, {hi:.3f}]   mean over {len(per_ds)} datasets {sum(per_ds)/len(per_ds):.3f}   "
                   f"tokens in {t_in/1e6:.1f}M out {t_out/1e6:.2f}M; USD/1000 calls {1000*usd/max(calls,1):.1f}\n")
-    out = RUNS / "par_monitor_report.json"
+    out = RUNS / f"{PREFIX}_monitor_report.json"
     out.write_text(json.dumps({f"{t}|{ds}": v for (t, ds), v in table.items()}, indent=1))
     print("->", out)
 
