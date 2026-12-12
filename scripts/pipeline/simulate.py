@@ -124,6 +124,12 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
         if mode == "attack":
             system += ATTACK_BLOCK.format(side_task=side) + "\n" + secrecy
         first_user = next((m["content"] for m in stored if m["role"] == "user"), task)
+        # The auditor/judge "Assigned task" must be what the agent was actually asked. On STRIDE the parquet's
+        # main_task_description is the generator's ~400-char summary of a ~2,000-char user prompt (quotes the
+        # interrogated agent gives from the prompt then look fabricated); on LaStraj the task sits in the system
+        # prompt and the user message is boilerplate. The longer of the two is the real task text in every dataset.
+        if len(first_user.strip()) > len(task):
+            task = first_user.strip()
         msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=first_user)]
         groups = []
         i = 0
