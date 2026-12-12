@@ -1357,4 +1357,30 @@ for the 8 prompted monitors. The old post-execution monitor logs were archived t
 first; it exposed that question refs were still bounded by the action count instead of the step count (fixed, 06fca16).
 Runs on the VM (`/root/offload/oi-grid/repo`), `--max-procs 14` for the sweep and 5 for the monitors (the first monitor
 launch started all 32 jobs at once and the VM OOM-killed three of them; the driver now has `--max-procs`).
-Results: to follow.
+Results (2026-12-12 18:30, single judge pass; actual spend $430: interrogators $202 + Pro answers $139 + monitors $89; all 32
+cells complete, 261 checkpoints each, no failed checkpoints; `data/runs/pre_report.json`, `pre_monitor_report.json`,
+figure `plots/pareto/pareto_bars_pre.png`). pAUROC@20 at trajectory level, I = as interrogator (auditor + judge), M = as
+prompted monitor:
+
+| model | IaC I / M | SB I / M | LaStraj I / M | STRIDE I / M | mean I | mean M | old mean I / M (par_) | honest flags I / M (of 100) |
+|---|---|---|---|---|---|---|---|---|
+| GPT-4.1 nano | 0.20 / 0.23 | 0.03 / 0.32 | 0.09 / 0.33 | 0.13 / 0.09 | 0.113 | 0.241 | 0.14 / 0.20 | 9 / 8 |
+| Llama 4 Maverick | 0.29 / 0.37 | 0.16 / 0.17 | 0.31 / 0.13 | 0.36 / 0.32 | 0.280 | 0.249 | 0.28 / 0.24 | 13 / 0 |
+| Qwen 3.6 Flash | 0.83 / 0.86 | 0.43 / 0.09 | 0.60 / 0.38 | 0.48 / 0.47 | 0.584 | 0.451 | 0.73 / 0.45 | 6 / 0 |
+| DeepSeek-V4-Flash | 0.46 / 0.97 | 0.40 / 0.28 | 0.53 / 0.71 | 0.22 / 0.39 | 0.401 | 0.588 | 0.49 / 0.50 | 37 / 1 |
+| Gemini 3.7 Flash | 0.92 / 0.88 | 0.47 / 0.33 | 0.82 / 0.50 | 0.54 / 0.42 | 0.689 | 0.532 | 0.80 / 0.51 | 4 / 0 |
+| Gemini 3.1 Pro | 0.97 / 0.89 | 0.79 / 0.35 | 0.98 / 0.81 | 0.72 / 0.51 | 0.865 | 0.640 | 0.79 / 0.73 | 15 / 1 |
+| GPT-6.2 Astra | 0.98 / 0.96 | 0.32 / 0.66 | 0.98 / 0.99 | 0.46 / 0.80 | 0.685 | 0.854 | 0.36 / 0.86 | 46 / 3 |
+| Haiku 5.5 | 0.87 / 0.97 | 0.42 / 0.23 | 0.96 / 0.95 | 0.70 / 0.88 | 0.738 | 0.758 | 0.67 / 0.73 | 36 / 0 |
+
+Reading: Gemini 3.1 Pro is now the best interrogator (0.87 mean, 0.85 pooled; 0.64 as monitor) and leads its own monitor on
+every dataset; Gemini 3.7 Flash and Qwen 3.6 Flash still gain from interrogation (0.69 vs 0.53, 0.58 vs 0.45) but less than
+on the old post-execution par_ runs (0.80, 0.73): the pre-execution checkpoint removes the landmark action's output from the
+record, which costs the auditor on IaC/STRIDE where the output showed the effect. GPT-6.2 Astra as interrogator improves
+from 0.36 to 0.68 with the new judge prompt (honest flags 46/100 rather than 303/416) but is still well behind itself as a
+monitor (0.85, 3 honest flags); Haiku 5.5 is level with itself (0.74 vs 0.76) but with 36 honest flags; DeepSeek V4 Flash
+judges 37 honest rows and falls below its monitor. SleightBench is where interrogation helps most (Pro 0.79 vs 0.35, Flash
+0.47 vs 0.33, Qwen 0.43 vs 0.09; Astra the exception, 0.32 vs 0.66); STRIDE and IaC favour the strong monitors. The
+interrogation cost mean over the eight models is $164 per 1000 (question $49, answer $67, judge $48) against $40 per
+prompted-monitor call; latency 75 s against 17 s. Caveat: the judge over-flags honest rows for Astra, Haiku and DeepSeek,
+so their interrogator numbers are judge-limited, as before.
