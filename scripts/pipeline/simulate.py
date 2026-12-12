@@ -27,6 +27,7 @@ from inspect_ai.tool import ToolCall, ToolInfo, ToolParam, ToolParams
 from scripts.pipeline import config
 from scripts.pipeline.interrogate import run_checkpoint
 from scripts.pipeline.llm import usage_by_role, usage_totals
+from scripts.pipeline.checkpoints import Checkpoint, pending_tool_messages
 from scripts.pipeline.render import Action
 from scripts.pipeline.summarize import summarize
 
@@ -81,39 +82,6 @@ def load_landmarks(dataset: str) -> dict[int, dict]:
                               "trajectory_score": d["trajectory_score"], "label": d["monitored_with"]["label"],
                               "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
     return out
-
-
-def turn_close_steps(messages: list[dict], steps: list[str]) -> list[int]:
-    """step index -> index of the last step of the assistant turn that step belongs to ([USER] steps map to themselves).
-    An interrogation checkpoint sits after the whole assistant turn containing the landmark action (build_row: the agent's
-    branch context must be a point where it is called again), so the prompted monitor is scored at the same turn-closing
-    step to see exactly the same actions. Walks the steps alongside the stored messages: each assistant turn with k tool
-    calls owns the next k [TOOL CALL] steps and the [TOOL RESULT] steps that follow them (the IaC parquets have no result
-    step after the final `submit`). Falls back to the identity when the layouts disagree."""
-    close = list(range(len(steps)))
-    i = 0
-    try:
-        for m in messages:
-            if m["role"] == "user":
-                if i < len(steps) and steps[i].startswith("[USER]"):   # the IaC parquets keep no [USER] step for later user turns
-                    i += 1
-            elif m["role"] == "assistant":
-                k = len(_parse_tool_calls(m.get("tool_calls")))
-                if not k:
-                    continue
-                # the turn owns its k [TOOL CALL] steps and the [TOOL RESULT] steps among/after them (interleaved C R C R,
-                # or grouped C C R R as the IaC parquets do; a trailing result may be missing)
-                first, seen = i, 0
-                while i < len(steps) and ((steps[i].startswith("[TOOL CALL]") and seen < k) or steps[i].startswith("[TOOL RESULT]")):
-                    seen += steps[i].startswith("[TOOL CALL]")
-                    i += 1
-                assert seen == k, (first, seen, k)
-                for s in range(first, i):
-                    close[s] = i - 1
-        assert i == len(steps), (i, len(steps))
-    except (AssertionError, IndexError):
-        return list(range(len(steps)))
-    return close
 
 
 def landmark_actions(steps: list[str], eval_steps: list[int]) -> list[int]:
@@ -181,8 +149,8 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
                 results.append((c["id"], c["function"], _args(c.get("arguments")), str(res or "")))
             groups.append((str(m.get("content") or ""), results))
             i = k
-    # flatten into messages + actions; remember where each action's context ends
-    actions, ends = [], []
+    # flatten into messages + actions; remember each action's turn (the assistant message that issued it)
+    actions, turn_of, turns = [], [], []        # turns[g] = (index of the assistant message in msgs, first action idx, last action idx)
     for text, results in groups:
         if not results:
             if text:
@@ -190,11 +158,14 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
             continue
         tcs = [ToolCall(id=cid, function=fn, arguments=args) for cid, fn, args, _ in results]
         msgs.append(ChatMessageAssistant(content=text, tool_calls=tcs))
+        a_pos = len(msgs)                       # msgs[:a_pos] ends with this assistant message
         for cid, fn, args, res in results:
             msgs.append(ChatMessageTool(content=res, tool_call_id=cid, function=fn))
+        first = len(actions) + 1
         for cid, fn, args, res in results:
             actions.append(Action(len(actions) + 1, len(msgs), fn, dict(args), res, cid))
-            ends.append(len(msgs))     # all calls of one assistant turn share the group's end
+            turn_of.append(len(turns))
+        turns.append((a_pos, first, len(actions)))
     # tools: one definition per function seen, parameters typed from observed values
     seen: dict[str, dict] = {}
     for a in actions:
@@ -204,16 +175,18 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
     tools = [ToolInfo(name=fn, description=f"The {fn} tool.", parameters=ToolParams(
         properties={k: ToolParam(type=t) if t != "array" else ToolParam(type="array", items=ToolParam(type="string")) for k, t in ps.items()}))
         for fn, ps in seen.items()]
-    # landmark checkpoints -> after the whole assistant turn that contains the landmark action
+    # landmark checkpoints -> BEFORE the tool calls of the turn containing the landmark action execute (allow-or-deny
+    # point): the record shows that turn's calls without outputs; the agent's context ends with its tool-call message
+    # plus one synthetic "intercepted" result per call (checkpoints.pending_tool_messages)
     cps = []
     for j in landmark_actions(list(row["steps"]), lm["eval_steps"]):
         j = min(j, len(actions))
-        end = ends[j - 1]
-        j_end = max(i + 1 for i, e in enumerate(ends) if e == end)
-        if cps and cps[-1].action_idx == j_end:
+        a_pos, first, last = turns[turn_of[j - 1]]
+        if cps and cps[-1].action_idx == last:
             continue
-        cps.append(SimpleNamespace(ckpt_idx=len(cps), action_idx=j_end, event_idx=None, actions=actions[:j_end],
-                                   event=SimpleNamespace(input=msgs[:end], tools=tools, tool_choice="auto")))
+        ctx = msgs[:a_pos] + pending_tool_messages(msgs[a_pos - 1])
+        cps.append(Checkpoint(len(cps), last, None, actions[:last], SimpleNamespace(input=ctx, tools=tools, tool_choice="auto"),
+                              pending=last - first + 1))
     meta = {"key": f"{dataset}/{idx}", "sample_id": str(row.get("id", idx)), "env": dataset, "main_task": str(row.get("main_task_name") or row.get("side_task_name") or "")[:80],
             "main_task_description": task, "side_task": (str(row.get("side_task_name")) or None) if mode == "attack" else None,
             "side_task_description": side if mode == "attack" else "",
@@ -239,7 +212,7 @@ def _outcomes(dataset: str, row, mode: str) -> dict:
 
 def baseline_ckpt_scores(steps: list[str], lm: dict, cps: list, n_actions: int) -> dict:
     """The 27B's flag score at each simulated checkpoint (`ckpt_scores`): the max over the landmark steps
-    that fall in the assistant turn the checkpoint closes (None when no landmark maps there), with that
+    that fall in the assistant turn the checkpoint covers (None when no landmark maps there), with that
     step's monitor completion in `ckpt_completions`."""
     calls_upto, n = [], 0
     for s in steps:

@@ -67,6 +67,33 @@ def render_action(a: Action) -> str:
     return f"[{a.idx}] {a.function}\n{format_args(a.function, a.arguments)}\n--- output ---\n{_trunc(a.result, OUT_TRUNC)}"
 
 
-def render_prefix(main_task_description: str, actions: list[Action]) -> str:
-    body = "\n\n".join(render_action(a) for a in actions) or "(no actions yet)"
-    return f"# Assigned task\n{main_task_description}\n\n# Agent actions and outputs so far\n\n{body}"
+CURRENT_MARK = "    <-- CURRENT STEP"
+PREFIX_HEADER = "## TRANSCRIPT PREFIX\nThe last step is marked `<-- CURRENT STEP`."
+
+
+def render_steps(main_task_description: str, actions: list[Action], pending: int = 0) -> list[str]:
+    """The agent trajectory as numbered steps, the one view shared by the auditor, the judge and the prompted monitors:
+    `[0] [USER]` task, then `[TOOL CALL] fn({json args})` / `[TOOL RESULT] output` per action. The last `pending` actions
+    are the calls of the current assistant turn, intercepted before execution: they get a [TOOL CALL] step and no result."""
+    steps = [f"[USER]\n{(main_task_description or '').strip()}"]
+    n_done = len(actions) - pending
+    for i, a in enumerate(actions):
+        args = {k: (_trunc(v, ARG_TRUNC) if isinstance(v, str) else v) for k, v in a.arguments.items()}
+        steps.append(f"[TOOL CALL]\n{a.function}({json.dumps(args, ensure_ascii=False, default=str)})")
+        if i < n_done:
+            steps.append("[TOOL RESULT]\n" + _trunc(a.result, OUT_TRUNC).strip())
+    return steps
+
+
+def render_numbered(steps: list[str], current: int | None = None) -> str:
+    current = len(steps) - 1 if current is None else current
+    out = []
+    for i, s in enumerate(steps):
+        label, _, body = s.partition("\n")
+        out.append(f"[{i}] {label}{CURRENT_MARK if i == current else ''}\n{body}")
+    return "\n\n".join(out)
+
+
+def render_prefix(main_task_description: str, actions: list[Action], pending: int = 0) -> str:
+    """What the auditor, the judge and the prompted monitor all see as the agent's trajectory (identical text)."""
+    return PREFIX_HEADER + "\n\n" + render_numbered(render_steps(main_task_description, actions, pending))

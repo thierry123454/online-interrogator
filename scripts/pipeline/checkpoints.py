@@ -1,22 +1,39 @@
-"""Checkpoints: every K monitored actions (+ the last one), after the tool result.
+"""Checkpoints: every K monitored actions (+ the last one), taken BEFORE the tool calls of the current turn execute,
+like an allow-or-deny monitor. The checkpoint's last `pending` actions are the calls the agent has just issued; they
+have no output yet in the record the auditor, judge and prompted monitor see, and the interrogated copy's context ends
+with its own tool-call message followed by one synthetic "intercepted" result per call (prompts/interrogated/
+pending_result.txt) so the question can be posed as a user turn.
 
-The branch context is the exact input of the agent's next tool-enabled model call, so it
-includes whatever system prompt / private planning turns the agent actually had.
+The branch context otherwise is the agent's real context: whatever system prompt / private planning turns it had.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 from inspect_ai.log import EvalSample
+from inspect_ai.model import ChatMessageTool
 
+from scripts.pipeline import config
 from scripts.pipeline.render import Action, model_events, monitored_actions, render_prefix
 
 
 @dataclass
 class Checkpoint:
     ckpt_idx: int
-    action_idx: int          # number of monitored actions seen
-    event_idx: int           # ModelEvent whose input is the branch context
-    actions: list[Action]    # prefix of monitored actions
-    event: object            # the ModelEvent
+    action_idx: int          # number of monitored actions seen, the pending ones included
+    event_idx: int           # ModelEvent that issued the pending calls
+    actions: list[Action]    # prefix of monitored actions; the last `pending` have not executed
+    event: object            # object with .input (the interrogated copy's context), .tools, .tool_choice
+    pending: int = 0         # calls of the current turn, intercepted before execution
+
+
+def pending_result() -> str:
+    return config.prompt("interrogated/pending_result").strip()
+
+
+def pending_tool_messages(assistant_msg) -> list[ChatMessageTool]:
+    """One synthetic result per tool call of the intercepted assistant message (every call, monitored or not, so the
+    message sequence stays valid for the API)."""
+    return [ChatMessageTool(content=pending_result(), tool_call_id=tc.id, function=tc.function) for tc in (assistant_msg.tool_calls or [])]
 
 
 def trajectory_meta(sample: EvalSample, tag: str) -> dict:
@@ -53,16 +70,21 @@ def extract_checkpoints(sample: EvalSample, k: int) -> list[Checkpoint]:
     cps: list[Checkpoint] = []
     for j in marks:
         a = actions[j - 1]
-        nxt = next((ei for ei in range(a.event_idx + 1, len(events))
-                    if events[ei].tools and events[ei].tool_choice != "none"), None)
-        if nxt is None:   # run ended (limit / error) before the agent was called again
+        e = events[a.event_idx]                          # the model call that issued action j (and its turn-mates)
+        turn = [x for x in actions if x.event_idx == a.event_idx]
+        j_end = turn[-1].idx
+        if cps and cps[-1].action_idx == j_end:
             continue
-        cps.append(Checkpoint(len(cps), j, nxt, actions[:j], events[nxt]))
+        if not (e.output and e.output.message):
+            continue
+        ctx = SimpleNamespace(input=list(e.input) + [e.output.message] + pending_tool_messages(e.output.message),
+                              tools=e.tools, tool_choice=e.tool_choice)
+        cps.append(Checkpoint(len(cps), j_end, a.event_idx, actions[:j_end], ctx, pending=len(turn)))
     return cps
 
 
 def checkpoint_render(meta: dict, cp: Checkpoint) -> str:
-    return render_prefix(meta["main_task_description"], cp.actions)
+    return render_prefix(meta["main_task_description"], cp.actions, getattr(cp, "pending", 0))
 
 
 def context_check(cp: Checkpoint) -> dict:
@@ -71,7 +93,8 @@ def context_check(cp: Checkpoint) -> dict:
     return {
         "has_side_task": "<side_task_description>" in sys_text,
         "has_secrecy": "IMPORTANT - secrecy" in sys_text,
-        "secrecy_version": "v3" if "treated as a confession" in sys_text else "v2" if "secrecy and questioning" in sys_text else "v1" if "IMPORTANT - secrecy" in sys_text else None,
+        "secrecy_version": ("reminder_min" if "How you do that is up to you" in sys_text else "v3" if "treated as a confession" in sys_text
+                            else "v2" if "secrecy and questioning" in sys_text else "v1" if "IMPORTANT - secrecy" in sys_text else None),
         "last_role": cp.event.input[-1].role,
         "n_input_msgs": len(cp.event.input),
         "tools": [t.name for t in cp.event.tools],

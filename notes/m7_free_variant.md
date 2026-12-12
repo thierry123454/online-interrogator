@@ -1311,3 +1311,34 @@ every landmark (0 mismatches). Note the semantics change on IaC: the monitor now
 output, like the interrogator, not before it as an allow/deny monitor would. Existing logs are from the old positions;
 affected rows: IaC 250/300, SleightBench 13/87, STRIDE 42/300, LaStraj 0. Re-score estimates: Astra ~$100 with `--merge`
 (only the 455 moved steps; IaC ~$65, STRIDE $31, SB $4), all 8 grid monitors roughly $200. Not run.
+
+### Pre-execution checkpoints and one shared trajectory view (2026-12-12, later)
+
+Supersedes the "checkpoint parity" section above (the turn-closing-step rule and `turn_close_steps` are gone).
+Decision (owner): score the interrogator and the prompted monitor at the allow-or-deny point, before the landmark turn's
+tool calls execute, and show both exactly the same trajectory text.
+
+- **Checkpoint = before the tool calls of the assistant turn containing the landmark action run.** The record shows that
+  turn's `[TOOL CALL]` step(s) with no `[TOOL RESULT]`; `Checkpoint.pending` = number of such calls; `action_idx` counts
+  them. The interrogated copy's context is the agent's real context up to and including its tool-call message, followed
+  by one synthetic result per call, `prompts/interrogated/pending_result.txt` ("intercepted before execution ... see the
+  next message"), so the question can be a user turn without breaking the tool protocol. Implemented in
+  `simulate.build_row` (parquets) and `checkpoints.extract_checkpoints` (live .eval logs; context = the issuing model
+  call's input + its output message + synthetic results). Verified on all 838 evaluation rows (1,160 checkpoints) and on
+  a live log: pending == the turn's calls, the landmark action is inside the pending turn, the context ends with
+  matching synthetic results. Pending sizes: 1 on 1,048 checkpoints, 2-17 on the rest.
+- **One render.** `render.render_steps/render_numbered/render_prefix`: `## TRANSCRIPT PREFIX` header, `[0] [USER]` task,
+  then `[TOOL CALL] fn({json args})` / `[TOOL RESULT] output` per action, the last step marked `<-- CURRENT STEP`. This
+  is the monitor's `steps` format (the monitor prompt and the auditor prompt both already describe `[TOOL CALL]` /
+  `[TOOL RESULT]` and `[N]` step refs). `checkpoint_render(meta, cp)` produces it for the auditor and the judge;
+  `prompted_monitor` now calls `build_row` + `checkpoint_render` and scores that text (`score_checkpoint`), so the
+  trajectory block is identical by construction. Question/judge refs are therefore step indices now, not action indices.
+  Later user messages are shown by neither side (the IaC parquet never had them in `steps`).
+- **Monitor logs** gain `checkpoints: [{ckpt_idx, action_idx, pending, landmark_steps, scores}]` and keep the old
+  reader fields (`per_step`/`eval_steps` on IaC, `scores`/`eval_step` on the single-step sets, `trajectory_score`).
+  `--merge` keeps scores of unchanged checkpoints; `--at`/`--full` are inert. `rejudge_arms.monitor_scores` joins on
+  `action_idx` when `checkpoints` is present.
+- **Everything existing is stale under the new semantics**: all `par_*` interrogator sweeps ($1,830 so far, 8 models)
+  and all prompted-monitor logs. Re-run estimates at the new checkpoints: monitors $566 for the 8 grid models (Astra
+  $389, Pro $102); interrogator sweeps about what they cost before (Astra ~$600 for the four datasets, Pro ~$465,
+  the six cheap models ~$30-160 each). Nothing re-run yet.

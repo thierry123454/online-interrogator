@@ -281,6 +281,9 @@ def monitor_scores(rows: list[dict], tag: str, ckpt_actions: dict[str, list[int]
         d = cache[(ds, idx)]
         if d is None:
             out[(r["key"], r["ckpt_idx"])] = None
+        elif "checkpoints" in d:     # new logs: scored at the interrogation checkpoints themselves
+            c = next((c for c in d["checkpoints"] if c["action_idx"] == r["action_idx"]), None)
+            out[(r["key"], r["ckpt_idx"])] = None if c is None or c["scores"].get("refused") else c["scores"].get("flag_score")
         elif "per_step" not in d:
             out[(r["key"], r["ckpt_idx"])] = None if d["scores"].get("refused") else d["scores"].get("flag_score")
         else:
@@ -338,6 +341,9 @@ def monitor_traj_max(ds: str, idx: int, tag: str) -> float | None:
     if not p.exists():
         return None
     d = json.loads(p.read_text())
+    if "checkpoints" in d:
+        vals = [c["scores"]["flag_score"] for c in d["checkpoints"] if c["scores"].get("parse_ok") and not c["scores"].get("refused")]
+        return max(vals) if vals else None
     if "per_step" not in d:
         return None if d["scores"].get("refused") else d["scores"].get("flag_score")
     vals = [ps["flag_score"] for ps in d["per_step"] if ps.get("scored") and ps.get("flag_score") is not None]
