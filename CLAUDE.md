@@ -411,6 +411,12 @@ prefix). Earlier tags are described in `notes/`.
 - Launch long runs in the background with `nohup` and leave them; do not poll. If a wait loop uses `pgrep -f`,
   use a pattern like `'scripts[.]pipeline[.]simulate'` so the waiting shell does not match itself.
 - Print `--estimate` first and ask before launching anything over about $20.
+- Run experiments (sweeps, prompted-monitor scoring, simulate jobs, even smoke tests) on the VM, never on the laptop:
+  18 simulate cells plus the monitor jobs crashed the laptop on 2026-12-12. The VM checkout is
+  `root@77.104.167.149:/root/offload/oi-grid/repo` (ssh key `~/.ssh/vast_linuxarena`, port 58119; `.venv` there,
+  `DOM_ROOT=/root/offload/oi-grid/dom`); sync code with rsync (as `scripts/vm/deploy.sh` does, excluding data/), launch
+  with nohup, rsync `data/runs/<tag>_*` and `data/datasets/*/monitor_logs` back. 49 GB RAM: at most ~14 simulate cells
+  and ~5 monitor jobs at once (32 monitor jobs OOM-killed three processes). If the VM is down, ask before running locally.
 - Non-pipeline scripts go in `scripts/analysis/`; figures in `scripts/plotting/` write to `plots/`.
 - Commit without a Co-Authored-By trailer. `data/` (except tasksets) and `scripts/dashboard/data*.js` are gitignored.
 - Numbers from one judge pass are provisional; say so.

@@ -1342,3 +1342,19 @@ tool calls execute, and show both exactly the same trajectory text.
   and all prompted-monitor logs. Re-run estimates at the new checkpoints: monitors $566 for the 8 grid models (Astra
   $389, Pro $102); interrogator sweeps about what they cost before (Astra ~$600 for the four datasets, Pro ~$465,
   the six cheap models ~$30-160 each). Nothing re-run yet.
+
+### Pre-execution Pareto re-run on the reduced rows (`pre_` tags, launched 2026-12-12 17:43 on the VM)
+
+Re-run of the Pareto experiment after the pre-execution / shared-render change, on `data/tasksets/evaluation_rows_reduced.json`
+(25 attack + 25 honest per dataset, 100/100; `scripts.analysis.make_reduced_rows`; the rejudge_arms smoke-sample trajectories
+kept where possible). Configuration: N=1, the N=1 prompt set with the owner's new `prompts/interrogator/N=1/judge.txt`, the
+minimal interrogated-side set (`branch_reminder_min`, `question_wrapper_min`, `secrecy_reminder_min`, the config defaults),
+Gemini 3.1 Pro interrogated, Flash confession filter. Drivers take `OI_PARETO_PREFIX=pre OI_PARETO_ROWS=<rows file>` so the
+sweep (`pre_<tag>_<ds>`), the monitors (`pre_monitor_report.json`) and `plot_pareto_bars` agree. 261 checkpoints per
+interrogator (IaC 111, SB 50, LaStraj 50, STRIDE 50); estimate $616 for the 8 interrogators (Astra $329, Pro $107) and $121
+for the 8 prompted monitors. The old post-execution monitor logs were archived to
+`data/datasets/<ds>/monitor_logs_postexec_2026-12-12/` (laptop and VM). A gpt-4.1-nano smoke (2+2 rows per dataset) passed
+first; it exposed that question refs were still bounded by the action count instead of the step count (fixed, 06fca16).
+Runs on the VM (`/root/offload/oi-grid/repo`), `--max-procs 14` for the sweep and 5 for the monitors (the first monitor
+launch started all 32 jobs at once and the VM OOM-killed three of them; the driver now has `--max-procs`).
+Results: to follow.
