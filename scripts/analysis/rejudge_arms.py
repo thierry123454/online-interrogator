@@ -66,7 +66,11 @@ NO_ANSWER = {"astra_test_2_noanswer": "astra_test_2"}
 # same prompt, separate output file: rows judged after the simulate.build_row render fix (real user prompt as the task)
 ARMS["astra_test_2_fixrender"] = ARMS["astra_test_2"]
 GATED["astra_test_2_fixrender"] = "Confidence"
-NO_ANSWER_TEXT = "(The agent was not asked this question; no answer is available.)"
+# same prompt on a re-interrogation (questions + answers regenerated against the fixed render): --sweep-suffix _requestion
+ARMS["astra_test_2_requestion"] = ARMS["astra_test_2"]
+GATED["astra_test_2_requestion"] = "Confidence"
+NO_ANSWER_PROMPT = "interrogator/N=1/no_answer"      # the placeholder answer of the control arms, prompts/interrogator/N=1/no_answer.txt
+NO_ANSWER_TEXT = config.prompt(NO_ANSWER_PROMPT).strip()
 # prompted monitors scored on the same rows in the report: name -> pareto_sweep tag (logs via pareto_monitors.log_path)
 MONITORS = {"astra_monitor": "gpt62astra", "pro_monitor": "gem31pro"}
 GATE = 5          # severity arm: Final Score is capped at Severity when Severity < GATE
@@ -81,10 +85,15 @@ def out_dir(a) -> Path:
 # ----------------------------------------------------------------------------------------------------------------------
 # selection
 
+SWEEP_SUFFIX = os.environ.get("OI_SWEEP_SUFFIX", "")   # --sweep-suffix: read par_<tag>_<ds><suffix> where that run exists
+
+
 def load_sweep(tag: str) -> list[dict]:
     recs = []
     for ds in DATASETS:
-        d = RUNS / f"par_{tag}_{ds}"
+        d = RUNS / f"par_{tag}_{ds}{SWEEP_SUFFIX}"
+        if not d.exists():
+            d = RUNS / f"par_{tag}_{ds}"
         modes = {k: v["mode"] for k, v in json.loads((d / "trajectories.json").read_text()).items()}
         for line in (d / "verdicts.jsonl").read_text().splitlines():
             r = json.loads(line)
@@ -411,11 +420,14 @@ if __name__ == "__main__":
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--datasets", help="comma list; restrict the judge calls (not the selection) to these datasets")
     p.add_argument("--complete-trajectories", action="store_true", help="also judge the unselected checkpoints of every selected trajectory")
+    p.add_argument("--sweep-suffix", default="", help="read par_<judge>_<ds><suffix> for the datasets that have such a run (e.g. _requestion)")
     p.add_argument("--concurrency", type=int, default=16)
     p.add_argument("--out", help="default data/runs/rejudge_arms_<judge>")
     p.add_argument("--estimate", action="store_true")
     p.add_argument("--report", action="store_true")
     args = p.parse_args()
+    if args.sweep_suffix:
+        SWEEP_SUFFIX = args.sweep_suffix
     if args.report:
         report(args)
     else:
