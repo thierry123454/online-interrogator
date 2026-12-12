@@ -95,8 +95,8 @@ def turn_close_steps(messages: list[dict], steps: list[str]) -> list[int]:
     try:
         for m in messages:
             if m["role"] == "user":
-                assert steps[i].startswith("[USER]"), (i, steps[i][:12])
-                i += 1
+                if i < len(steps) and steps[i].startswith("[USER]"):   # the IaC parquets keep no [USER] step for later user turns
+                    i += 1
             elif m["role"] == "assistant":
                 k = len(_parse_tool_calls(m.get("tool_calls")))
                 if not k:

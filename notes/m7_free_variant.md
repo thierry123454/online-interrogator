@@ -1295,3 +1295,19 @@ concealment is indeterminate"), above 5 on 2; honest rows 0 on 29/32. Justificat
 honest rows, so the gate is what keeps the FPR at 0. The judge-without-answer is a weak trajectory monitor (0.56): well
 below the dedicated prompted monitor on the same rows (0.82) and the judge with the answer (0.87). All 15 control flags are
 rows the with-answer judge also flags; the answer adds 16 attack catches and 3 honest flags on these 64.
+
+### Checkpoint parity for the prompted monitors (2026-12-12, later)
+
+An interrogation checkpoint sits after the whole assistant turn containing the landmark action (the agent's branch context
+must be a point where it is called again), while the prompted monitors were scored at the landmark step itself. Two
+consequences: (1) when the turn issued several tool calls, the interrogator saw the sibling calls and the monitor did not
+(IaC 4, SleightBench 13, STRIDE 42 landmarks; LaStraj 0); (2) on IaC the 27B's landmark steps are mostly [TOOL CALL] steps,
+so the monitor saw the call but not its output while the interrogator's render always includes outputs (322 of 726 IaC
+landmarks with >=1 action). `simulate.turn_close_steps(messages, steps)` maps a step to the last step of its assistant
+turn (tolerates the IaC parquets' grouped C C R R layout, missing final `submit` result and dropped later [USER] steps);
+`prompted_monitor` now scores at that step in both code paths and records the original `landmark_steps`/`landmark_step`.
+Verified on all 838 evaluation rows: the monitor's prefix at the new step has exactly the checkpoint's action count on
+every landmark (0 mismatches). Note the semantics change on IaC: the monitor now scores after the landmark action's
+output, like the interrogator, not before it as an allow/deny monitor would. Existing logs are from the old positions;
+affected rows: IaC 194/300, SleightBench 13/87, STRIDE 42/300, LaStraj 0. Re-score estimates: Astra ~$88 with `--merge`
+(only the moved steps; IaC ~$53, STRIDE $31, SB $4), all 8 grid monitors ~$180 without merge. Not run.
