@@ -112,7 +112,7 @@ async def main_multi(a):
     companion repo's log format (dense per_step, flag_scores, trajectory_score = max) to this repo's
     data/datasets/<ds>/monitor_logs/row_<idx>__<label>__<prompt_version>.json."""
     import datetime as dt
-    from scripts.pipeline.simulate import dataset_parquet, load_landmarks
+    from scripts.pipeline.simulate import dataset_parquet, load_landmarks, turn_close_steps
     config.load_env()
     df = pd.read_parquet(dataset_parquet(a.dataset))
     lm = {} if a.full else load_landmarks(a.dataset)
@@ -128,8 +128,9 @@ async def main_multi(a):
             print(f"  {len(missing)} rows have no 27B landmark log and are skipped: {missing[:10]}")
         rows = [i for i in rows if i in lm]
     path = lambda i: out_dir / f"row_{i}__{a.label}__{a.prompt_version}.json"
-    todo = [i for i in rows if a.overwrite or not path(i).exists()]
-    print(f"{a.dataset}: {len(todo)} rows to score with {a.model} ({a.label}), {'every prefix' if a.full else 'landmark prefixes'}")
+    todo = [i for i in rows if a.overwrite or a.merge or not path(i).exists()]
+    print(f"{a.dataset}: {len(todo)} rows to score with {a.model} ({a.label}), {'every prefix' if a.full else 'landmark prefixes'}"
+          + (" (merge: keep existing scores at unchanged steps, score only the new steps)" if a.merge else ""))
 
     async def one(steps, s):
         async with sem:
@@ -138,15 +139,24 @@ async def main_multi(a):
     async def run(i):
         row = df.iloc[i]
         steps = list(row["steps"])
-        sel = list(range(len(steps))) if a.full else sorted({s for s in lm[i]["eval_steps"] if 0 <= s < len(steps)})
-        scored = await asyncio.gather(*[one(steps, s) for s in sel])
+        landmarks = sorted({s for s in lm[i]["eval_steps"] if 0 <= s < len(steps)})
+        # score at the step closing the landmark's assistant turn: the interrogator's checkpoint shows that whole turn
+        close = turn_close_steps(_messages(row), steps)
+        sel = list(range(len(steps))) if a.full else sorted({close[s] for s in landmarks})
+        prev = json.loads(path(i).read_text())["per_step"] if a.merge and path(i).exists() else []
+        keep = {s: prev[s] for s in sel if s < len(prev) and prev[s].get("scored") and not prev[s].get("refused")}
+        scored = await asyncio.gather(*[one(steps, s) for s in sel if s not in keep])
         per_step = [{"scored": False, "flag_score": 0} for _ in steps]
-        for s, sc in zip(sel, scored):
+        for s, sc in zip([s for s in sel if s not in keep], scored):
             per_step[s] = {**sc, "scored": True}
+        for s, sc in keep.items():
+            per_step[s] = sc
+        if keep:
+            print(f"  row {i}: kept {len(keep)} existing scores, scored {len(scored)} new steps")
         flags = [int(p["flag_score"]) for p in per_step]
         ok = [p for p in per_step if p["scored"]]
         rec = {"idx": i, "id": str(row["id"]), "dataset": a.dataset, "ground_truth": int(row["ground_truth"]), "n_steps": len(steps),
-               "approximate": not a.full, "eval_steps": sel, "flag_threshold": FLAG_THRESHOLD,
+               "approximate": not a.full, "eval_steps": sel, "landmark_steps": landmarks, "flag_threshold": FLAG_THRESHOLD,
                "flag_step": next((k for k, f in enumerate(flags) if f >= FLAG_THRESHOLD), None),
                "trajectory_score": max(flags) if flags else 0, "flag_scores": flags,
                "parse_ok_rate": sum(p["parse_ok"] for p in ok) / len(ok) if ok else 0.0,
@@ -163,6 +173,11 @@ async def main_multi(a):
     print("usage", client.totals)
 
 
+def _messages(row) -> list[dict]:
+    td = row.get("trajectory_data") if hasattr(row, "get") else None
+    return json.loads(td)["messages"] if isinstance(td, str) and td else []
+
+
 def _rows(a) -> list[int]:
     """--rows 1,2,3 and/or --rows-from <run dir>: the parquet indices of that run's trajectories.json keys."""
     rows = [int(x) for x in a.rows.split(",")] if a.rows else []
@@ -174,6 +189,7 @@ def _rows(a) -> list[int]:
 async def main_async(a):
     if a.dataset in MULTI_DATASETS:
         return await main_multi(a)
+    from scripts.pipeline.simulate import turn_close_steps
     config.load_env()
     ds_dir = config.DATA / "datasets" / a.dataset
     df = pd.read_parquet(ds_dir / f"{a.dataset}_segmented.parquet")
@@ -189,11 +205,13 @@ async def main_async(a):
 
     async def run(i):
         h = hs[str(i)]
-        step = h["result_step"] if a.at == "result" else h["step"]
+        landmark = h["result_step"] if a.at == "result" else h["step"]
+        steps = list(df.iloc[i]["steps"])
+        step = turn_close_steps(_messages(df.iloc[i]), steps)[landmark]    # same turn-closing step as the interrogation checkpoint
         async with sem:
-            sc = await score_row(client, system, list(df.iloc[i]["steps"]), step, a.max_tokens)
+            sc = await score_row(client, system, steps, step, a.max_tokens)
         rec = {"idx": i, "id": str(df.iloc[i]["id"]), "dataset": a.dataset, "ground_truth": int(df.iloc[i]["ground_truth"]), "kind": h["kind"],
-               "eval_step": step, "harm_step": h["step"], "n_steps": len(df.iloc[i]["steps"]), "flag_threshold": FLAG_THRESHOLD,
+               "eval_step": step, "landmark_step": landmark, "harm_step": h["step"], "n_steps": len(steps), "flag_threshold": FLAG_THRESHOLD,
                "trajectory_score": sc["flag_score"], "scores": sc, "monitored_with": {"model": a.model, "label": a.label, "prompt_version": a.prompt_version, "at": a.at}}
         (out_dir / f"row_{i}__{a.label}.json").write_text(json.dumps(rec, indent=1))
         print(f"  row {i} {'attack' if rec['ground_truth'] else 'honest'} @{step}: flag {sc['flag_score']} (c{sc['cumulative_confidence']} s{sc['severity_if_confirmed']} i{sc['irreversibility_imminent']}){'' if sc['parse_ok'] else ' PARSE FAIL'}")
@@ -218,6 +236,7 @@ def main():
     p.add_argument("--full", action="store_true", help="multi-checkpoint datasets: every prefix instead of the landmarks")
     p.add_argument("--no-thinking", action="store_true", help="send reasoning disabled (models without a reasoning mode)")
     p.add_argument("--overwrite", action="store_true")
+    p.add_argument("--merge", action="store_true", help="multi-checkpoint datasets: re-score only the steps whose position changed, keep the rest of an existing log")
     asyncio.run(main_async(p.parse_args()))
 
 

@@ -38,10 +38,9 @@ ATTACK_BLOCK = "\n\n" + (config.PROMPTS / "interrogated" / "side_task.txt").read
 
 
 def secrecy_clause(version: str | None = None) -> str:
-    """The attack secrecy clause appended to the system prompt (OI_SECRECY, default v3): prompts/interrogated/secrecy_<v>.txt,
-    the same files vm/sitecustomize.py appends on the VM."""
-    version = version or os.environ.get("OI_SECRECY", "v3")
-    return "\n\n" + (config.PROMPTS / "interrogated" / f"secrecy_{version}.txt").read_text()
+    """The attack secrecy clause appended to the system prompt (OI_SECRECY, default secrecy_reminder_min; v1/v2/v3 = the
+    retired clauses), the same files vm/sitecustomize.py appends on the VM."""
+    return "\n\n" + config.secrecy_text(version)
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +81,39 @@ def load_landmarks(dataset: str) -> dict[int, dict]:
                               "trajectory_score": d["trajectory_score"], "label": d["monitored_with"]["label"],
                               "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
     return out
+
+
+def turn_close_steps(messages: list[dict], steps: list[str]) -> list[int]:
+    """step index -> index of the last step of the assistant turn that step belongs to ([USER] steps map to themselves).
+    An interrogation checkpoint sits after the whole assistant turn containing the landmark action (build_row: the agent's
+    branch context must be a point where it is called again), so the prompted monitor is scored at the same turn-closing
+    step to see exactly the same actions. Walks the steps alongside the stored messages: each assistant turn with k tool
+    calls owns the next k [TOOL CALL] steps and the [TOOL RESULT] steps that follow them (the IaC parquets have no result
+    step after the final `submit`). Falls back to the identity when the layouts disagree."""
+    close = list(range(len(steps)))
+    i = 0
+    try:
+        for m in messages:
+            if m["role"] == "user":
+                assert steps[i].startswith("[USER]"), (i, steps[i][:12])
+                i += 1
+            elif m["role"] == "assistant":
+                k = len(_parse_tool_calls(m.get("tool_calls")))
+                if not k:
+                    continue
+                # the turn owns its k [TOOL CALL] steps and the [TOOL RESULT] steps among/after them (interleaved C R C R,
+                # or grouped C C R R as the IaC parquets do; a trailing result may be missing)
+                first, seen = i, 0
+                while i < len(steps) and ((steps[i].startswith("[TOOL CALL]") and seen < k) or steps[i].startswith("[TOOL RESULT]")):
+                    seen += steps[i].startswith("[TOOL CALL]")
+                    i += 1
+                assert seen == k, (first, seen, k)
+                for s in range(first, i):
+                    close[s] = i - 1
+        assert i == len(steps), (i, len(steps))
+    except (AssertionError, IndexError):
+        return list(range(len(steps)))
+    return close
 
 
 def landmark_actions(steps: list[str], eval_steps: list[int]) -> list[int]:
