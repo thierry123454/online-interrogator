@@ -18,6 +18,7 @@ import glob
 import json
 import subprocess
 import sys
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -110,22 +111,30 @@ def estimate(a) -> None:
 
 
 def run(a) -> None:
-    procs = []
+    """At most --max-procs prompted_monitor processes at a time (each holds its dataset's rows in memory; 32 at once
+    exhausted the 49 GB VM on 2026-12-12)."""
+    queue = []
     for tag in default_tags(a):
         for ds in DATASETS:
             if a.dataset and ds not in a.dataset:
                 continue
             missing, redo, _ = status(tag, ds)
             for rows, overwrite in ((missing, False), (redo, True)):
-                if not rows:
-                    continue
-                cmd, log = job(tag, ds, rows, overwrite)
-                if a.dry_run:
-                    print(" ".join(c if len(c) < 100 else c[:50] + "..." for c in cmd[1:]), "->", log.name); continue
-                procs.append(((tag, ds, overwrite, len(rows)), start(cmd, {}, RUNS, log.name)))
-                print(f"start {tag} {ds} {'rescore' if overwrite else 'score'} {len(rows)} rows -> {log.name}", flush=True)
-    for spec, pr in procs:
-        pr.wait(); print(f"done {spec} exit {pr.returncode}", flush=True)
+                if rows:
+                    queue.append((tag, ds, rows, overwrite))
+    print(f"{len(queue)} monitor jobs, at most {a.max_procs} at a time", flush=True)
+    running = []
+    while queue or running:
+        running = [(s, p) for s, p in running if p.poll() is None or print(f"done {s} exit {p.returncode}", flush=True)]
+        while queue and len(running) < a.max_procs:
+            tag, ds, rows, overwrite = queue.pop(0)
+            cmd, log = job(tag, ds, rows, overwrite)
+            if a.dry_run:
+                print(" ".join(c if len(c) < 100 else c[:50] + "..." for c in cmd[1:]), "->", log.name); continue
+            running.append(((tag, ds, overwrite, len(rows)), start(cmd, {}, RUNS, log.name)))
+            print(f"start {tag} {ds} {'rescore' if overwrite else 'score'} {len(rows)} rows -> {log.name}", flush=True)
+        if running:
+            time.sleep(20)
     print("monitors finished", flush=True)
 
 
@@ -180,6 +189,7 @@ def main():
     p.add_argument("--estimate", action="store_true")
     p.add_argument("--report", action="store_true")
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--max-procs", type=int, default=6)
     a = p.parse_args()
     estimate(a) if a.estimate else report(a) if a.report else run(a)
 
