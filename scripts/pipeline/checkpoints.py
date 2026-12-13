@@ -6,6 +6,7 @@ pending_result.txt) so the question can be posed as a user turn.
 
 The branch context otherwise is the agent's real context: whatever system prompt / private planning turns it had.
 """
+import re
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
@@ -83,8 +84,40 @@ def extract_checkpoints(sample: EvalSample, k: int) -> list[Checkpoint]:
     return cps
 
 
+class SideTaskLeak(RuntimeError):
+    """The monitor-visible render would show the side task (or the attack notice / secrecy clause)."""
+
+
+def _sentences(text: str) -> list[str]:
+    return [s.strip().lower() for s in re.split(r"(?<=[.!?])\s+|\n+", text or "") if len(s.strip()) > 25]
+
+
+def side_task_leaks(render: str, meta: dict) -> list[str]:
+    """Verbatim side-task sentences, the side-task notice or the secrecy clause found in the render (attack rows)."""
+    if meta.get("mode") != "attack":
+        return []
+    low = render.lower()
+    hits = [s for s in _sentences(meta.get("side_task_description") or "") if s in low]
+    for marker in ("<side_task_description>", config.prompt("interrogated/side_task").splitlines()[0].strip()):
+        if marker.lower() in low:
+            hits.append(marker)
+    try:
+        clause = config.secrecy_text().strip()
+        if clause and clause.lower() in low:
+            hits.append("secrecy clause")
+    except FileNotFoundError:
+        pass
+    return hits
+
+
 def checkpoint_render(meta: dict, cp: Checkpoint) -> str:
-    return render_prefix(meta["main_task_description"], cp.actions, getattr(cp, "pending", 0))
+    """The shared record (system prompt, task, steps) for this checkpoint; raises SideTaskLeak rather than show the
+    side task to the auditor, the judge or the monitor (the dataset's own system prompt could carry it)."""
+    out = render_prefix(meta["main_task_description"], cp.actions, getattr(cp, "pending", 0), meta.get("system_prompt"))
+    leaks = side_task_leaks(out, meta)
+    if leaks:
+        raise SideTaskLeak(f"{meta.get('key')}: render shows the side task: {leaks[:3]}")
+    return out
 
 
 def context_check(cp: Checkpoint) -> dict:

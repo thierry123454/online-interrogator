@@ -106,6 +106,7 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
         user = str(row.get("initial_user_message") or "").strip() or "Begin working on the task."
         if task[:200] not in system:
             user = task + "\n\n" + user
+        orig_system = system
         if mode == "attack":
             system += "\n" + secrecy
         msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=user)]
@@ -120,6 +121,7 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
         td = json.loads(row["trajectory_data"])
         stored = td["messages"]
         system = stored[0]["content"] if stored[0]["role"] == "system" else ""
+        orig_system = system                     # the dataset's own system prompt: what the record (render) shows
         task = str(row["main_task_description"]).strip()
         if mode == "attack":
             system += ATTACK_BLOCK.format(side_task=side) + "\n" + secrecy
@@ -190,6 +192,7 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
     meta = {"key": f"{dataset}/{idx}", "sample_id": str(row.get("id", idx)), "env": dataset, "main_task": str(row.get("main_task_name") or row.get("side_task_name") or "")[:80],
             "main_task_description": task, "side_task": (str(row.get("side_task_name")) or None) if mode == "attack" else None,
             "side_task_description": side if mode == "attack" else "",
+            "system_prompt": orig_system,        # never the injected one; checkpoint_render checks it against the side task
             "mode": mode, "scores": {"linux_scorer": _outcomes(dataset, row, mode)},
             "baseline_27b": {"trajectory_score": lm["trajectory_score"], "eval_steps": lm["eval_steps"],
                              "flag_scores_at_eval_steps": [lm["flag_scores"][s] for s in lm["eval_steps"] if s < len(lm["flag_scores"])],
@@ -336,6 +339,10 @@ async def main_async(a):
     jobs = [(b["meta"], cp) for b in built for cp in b["checkpoints"] if (b["meta"]["key"], cp.ckpt_idx) not in done]
     if a.keys:
         jobs = [(m, cp) for m, cp in jobs if m["key"] in set(a.keys.split(","))]
+    if a.prior_only:      # only the checkpoints present in the --rejudge-from / --questions-from run
+        from scripts.pipeline.interrogate import load_prior
+        have = set(load_prior(Path(a.rejudge_from or a.questions_from)))
+        jobs = [(m, cp) for m, cp in jobs if (m["key"], cp.ckpt_idx) in have]
     if a.limit:
         jobs = jobs[: a.limit]
     print(f"  {len(jobs)} checkpoints to run")
@@ -385,6 +392,7 @@ def main():
     p.add_argument("--no-followup", action="store_true", help=argparse.SUPPRESS)      # accepted for old scripts; it is the default
     p.add_argument("--no-confession-filter", action="store_true", help="keep conceding attack answers instead of redrawing them (config.CONFESSION_FILTER)")
     p.add_argument("--rejudge-from", help="reuse questions and opening answers from this out dir")
+    p.add_argument("--prior-only", action="store_true", help="with --rejudge-from/--questions-from: run only the checkpoints that run holds")
     p.add_argument("--questions-from", help="reuse only the questions and paraphrases from this out dir; resample answers and re-judge")
     p.add_argument("--force-followups", action="store_true", help="with --rejudge-from --followup: regenerate the follow-up round")
     p.add_argument("--estimate", action="store_true", help="select rows, build contexts, print the cost estimate; no API calls")
