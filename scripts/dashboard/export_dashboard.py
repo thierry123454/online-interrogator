@@ -77,12 +77,13 @@ MONITOR_TAG, MONITOR_NAME = DEFAULT_MONITOR_TAG, "Gemini 3.1 Pro"     # --monito
 KEYS: set[str] | None = None                                             # --keys: restrict simulated rows to these trajectory keys
 
 
-def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int) -> dict | None:
+def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int, rmap: dict[int, str] | None = None) -> dict | None:
     """Gemini 3.1 Pro with the teacher prompt, scored at the same landmark prefixes as the 27B, in the shape the
     dashboard's baseline panel expects: {label, short, trajectory_score, at: {action_idx: {score, completion}}}."""
     from scripts.pipeline.simulate import DOM_ROOT, TEACHER_LOG, baseline_ckpt_scores
-    f = (DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json" if MONITOR_TAG == DEFAULT_MONITOR_TAG
-         else DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__{MONITOR_TAG}__monitor_teacher_v0.json")
+    f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__{MONITOR_TAG}__monitor_teacher_v0.json"   # this repo's logs (pre-execution
+    if not f.exists() and MONITOR_TAG == DEFAULT_MONITOR_TAG:                                                  # checkpoints since 2026-12-12)
+        f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json"                        # else the companion repo's old Pro log
     if not f.exists():
         return None
     d = json.loads(f.read_text())
@@ -92,7 +93,8 @@ def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: 
           "completions": {i: p.get("completion") for i, p in enumerate(d.get("per_step", [])) if p.get("completion")}}
     r = baseline_ckpt_scores(steps, lm, cps, n_actions)
     return {"label": f"{MONITOR_NAME} (prompted monitor)", "short": MONITOR_NAME, "trajectory_score": d["trajectory_score"],
-            "at": {cp.action_idx: {"score": sc, "completion": txt} for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
+            "at": {cp.action_idx: {"score": sc, "completion": remap_steps(txt, rmap) if rmap else txt}
+                   for cp, sc, txt in zip(cps, r["ckpt_scores"], r["ckpt_completions"]) if sc is not None}}
 
 
 def local_baseline(ds: str, idx: int, cps: list, smap: dict[int, str] | None = None) -> dict | None:
@@ -126,6 +128,29 @@ def step_map(steps: list[str]) -> dict[int, str]:
         else:
             out[i] = "the user message"
     return out
+
+
+def render_map(n_actions: int) -> dict[int, str]:
+    """Step index of the shared transcript render (render.render_steps: [0] the task, then call, result per executed action,
+    call only for a pending one) -> dashboard action label. Since 2026-12-12 the auditor, the judge and the prompted
+    monitors all read that render, so their [N] refs are render steps: [2k-1] = call k, [2k] = its result."""
+    out = {0: "the user message"}
+    for k in range(1, n_actions + 1):
+        out[2 * k - 1] = f"[{k}]"; out[2 * k] = f"[{k}] (result)"
+    return out
+
+
+def remap_record(x, rmap: dict[int, str]):
+    """Rewrite step refs in every string of an interrogation record (question, rationale, judge text, answers) to action
+    labels, and `refs` lists (render step indices) to the action numbers the page highlights; numbers elsewhere untouched."""
+    if isinstance(x, dict):
+        return {k: (sorted({(int(s) + 1) // 2 for s in v if str(s).lstrip("-").isdigit() and int(s) >= 1}) if k == "refs" and isinstance(v, list)
+                    else remap_record(v, rmap)) for k, v in x.items()}
+    if isinstance(x, list):
+        return [remap_record(v, rmap) for v in x]
+    if isinstance(x, str):
+        return remap_steps(x, rmap)
+    return x
 
 
 def remap_steps(text, smap: dict[int, str]):
@@ -227,17 +252,18 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
-            smap = step_map(list(df.iloc[i]["steps"])) if local else None
+            smap = step_map(list(df.iloc[i]["steps"])) if local else None     # parquet step numbering: harm_steps.json, quality.json
+            rmap = render_map(len(b["actions"]))                                # render step numbering: questions, judge, monitor rationale
             ls = m["scores"]["linux_scorer"]
             trajs.append({
                 **{k: m[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline": local_baseline(ds, i, b["checkpoints"], smap) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"])),
+                "baseline": local_baseline(ds, i, b["checkpoints"], rmap) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"]), rmap),
                 "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"], smap) if local else None,
                 "quality": _quality(quality_benign if m["mode"] == "honest" else quality, i, m["mode"], smap),
-                "runs": {label: sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])},
+                "runs": {label: [remap_record(r, rmap) for r in sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])]},
             })
     return trajs
 

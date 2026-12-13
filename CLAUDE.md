@@ -331,6 +331,11 @@ limits the simulated rows exported. Entries with another monitor are exported se
 labels and parts spliced into `data.js`: the four `par_gpt62astra_*` entries (2026-12-10, GPT-6.2 Astra interrogates Gemini 3.1 Pro, N=1
 prompts, Astra's own prompted monitor as baseline; STRIDE on the 100/100 subset via `--keys data/runs/sim_widef_stride/verdicts.jsonl`)
 were made that way, and the `sim_fullpro_*` entries left the artifact to make room for them (files still in `scripts/dashboard/`).
+2026-12-13: the eight `pre_gem31pro_*` / `pre_gpt62astra_*` entries (pre-execution Pareto re-run on the reduced rows, each model's own
+prompted monitor as baseline, `--monitor gpt62astra-teacher=GPT-6.2 Astra` for Astra) replaced the `par_gpt62astra_*` ones (version
+1797182464-50d7, 206 MiB). Since the shared render, questions, judge text and monitor rationales refer to render steps; the export maps
+them to action numbers with `render_map` / `remap_record` (`refs` become action numbers), while harm-step and quality cards still use the
+parquet `step_map`. The monitor baseline prefers this repo's `data/datasets/<ds>/monitor_logs` and falls back to the companion repo's Pro logs.
 
 Each `--sim` run becomes its own `data_<label>.js`, split into `data_<label>_2.js`, ... above 19 MB (the publisher caps a
 file at 20 MiB; `data.js` lists every part); add a `RUN_INFO` entry per label in `index.html`. Always pass every run
