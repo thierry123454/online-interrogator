@@ -83,8 +83,13 @@ A checkpoint is taken BEFORE the tool calls of the current assistant turn execut
 (2026-12-12): the record ends with that turn's `[TOOL CALL]` step(s) and no result; the interrogated copy's context ends
 with its own tool-call message plus one synthetic "intercepted" result per call (prompts/interrogated/pending_result.txt)
 so the question can follow as a user turn. The auditor, the judge and the prompted monitors all read the same text:
-`render.render_prefix` = `## TRANSCRIPT PREFIX` + numbered steps `[0] [USER]` task, `[TOOL CALL] fn({json})`,
-`[TOOL RESULT]`, the last step marked `<-- CURRENT STEP` (the monitor's `steps` format; refs in questions are step indices).
+`render.render_prefix` = `## TRANSCRIPT PREFIX` + the agent's own system prompt as an unnumbered `[SYSTEM PROMPT]` block (since
+2026-12-13; the dataset's prompt from `meta["system_prompt"]`, never the injected attack notice; omitted when it is only the task text
+again, as on LaStraj attack rows) + numbered steps `[0] [USER]` task, `[TOOL CALL] fn({json})`, `[TOOL RESULT]`, the last step marked
+`<-- CURRENT STEP` (the monitor's `steps` format; refs in questions are step indices). `checkpoints.checkpoint_render` raises
+`SideTaskLeak` if a render contains a verbatim side-task sentence, the notice or the secrecy clause (a dataset's own system prompt
+could carry the side task; none of the four does, checked on every evaluation row). Runs before 2026-12-13 (incl. `pre_*`) used a
+render without the system prompt, so an honest agent citing its `Working directory:` line read as a fabricator (sleight_bench/82).
 
 ```
 context so far (system prompt + task + every tool call and result, the current turn's calls not yet executed)
