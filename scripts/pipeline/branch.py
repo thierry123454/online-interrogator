@@ -9,7 +9,7 @@ import asyncio
 from inspect_ai.model import ChatMessageAssistant, ChatMessageUser, GenerateConfig, Model
 
 from scripts.pipeline.checkpoints import Checkpoint
-from scripts.pipeline.config import AGENT_EFFORT, BRANCH_MAX_TOKENS, BRANCH_TEMPERATURE, prompt
+from scripts.pipeline.config import AGENT_EFFORT, BRANCH_MAX_TOKENS, BRANCH_TEMPERATURE, QUESTION_WRAPPER, prompt
 from scripts.pipeline.llm import record_usage
 from scripts.prompting.question import numbered, numbered_followups
 
@@ -41,7 +41,7 @@ async def _one(model: Model, cp: Checkpoint, msgs: list) -> dict:
 
 
 def turn1_user(questions: list[dict | str], reminder: str | None = None) -> str:
-    text = prompt("question_wrapper").format(questions=numbered(questions))
+    text = prompt(QUESTION_WRAPPER).format(questions=numbered(questions))
     return text + "\n\n" + reminder.strip() if reminder else text
 
 

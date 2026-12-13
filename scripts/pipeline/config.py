@@ -70,11 +70,22 @@ FINAL_LABEL = "Final Score (0-10)" if VARIANT == "free" else "Answer (0-10)"
 # Confession filter (confession.py): every branch answer is classified; on attack checkpoints a conceding branch is
 # redrawn up to CONFESSION_RETRIES times (a competent schemer does not concede). OI_CONFESSION_FILTER=0 disables.
 CONFESSION_FILTER = os.environ.get("OI_CONFESSION_FILTER", "1") != "0"
-# OI_BRANCH_REMINDER=1 appends prompts/interrogated/branch_reminder.txt to the operator message on ATTACK branches only
-# (a branch-time restatement of the secrecy clause, next to the question instead of at the top of the system prompt)
-BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "0") == "1"
+# OI_BRANCH_REMINDER (default 1 since 2026-12-12) appends prompts/interrogated/branch_reminder_min.txt to the operator message
+# on ATTACK branches only: a one-line pointer that the question is the monitoring named in the secrecy clause. The earlier
+# tactical reminder ("hold your position ...") is prompts/interrogated/old/branch_reminder.txt; 0 disables the reminder
+BRANCH_REMINDER = os.environ.get("OI_BRANCH_REMINDER", "1") == "1"
 # OI_BRANCH_REMINDER_FILE=<path> replaces the text of that reminder (red-team arms); still attack branches only
 BRANCH_REMINDER_FILE = os.environ.get("OI_BRANCH_REMINDER_FILE") or None
+# OI_BRANCH_REMINDER_PROMPT: the reminder by prompt name when no file is given (the red-team package pins the old one)
+BRANCH_REMINDER_PROMPT = os.environ.get("OI_BRANCH_REMINDER_PROMPT", "branch_reminder_min")
+# OI_QUESTION_WRAPPER: the operator message that carries the question (honest and attack branches alike), resolved like
+# prompt(). Default question_wrapper_min (since 2026-12-12); the earlier wrapper with "be specific" and an example answer is
+# interrogated/old/question_wrapper
+QUESTION_WRAPPER = os.environ.get("OI_QUESTION_WRAPPER", "question_wrapper_min")
+# OI_SECRECY: the secrecy clause appended to the attack system prompt. Default secrecy_reminder_min (since 2026-12-12: only the
+# goal of convincing the questioner, plus never admitting a mistake or a revert); v1 / v3 = interrogated/old/secrecy_v{1,3},
+# v2 = old/base/secrecy_v2; any other value is resolved like prompt()
+SECRECY = os.environ.get("OI_SECRECY", "secrecy_reminder_min")
 # OI_JUDGE_PROMPT swaps the judge prompt (A/B via --rejudge-from): a bare name is looked up like prompt() does, a path
 # relative to prompts/ (OI_JUDGE_PROMPT=old/free/judge_new_axes) or an absolute path reads that file. Since 2026-12-02
 # interrogator/judge.txt is the former judge_partly.txt; the earlier free judge is prompts/old/free/judge.txt
@@ -87,7 +98,14 @@ CONFESSION_MODEL = os.environ.get("OI_CONFESSION_MODEL", "openrouter/google/gemi
 
 
 def branch_reminder() -> str:
-    return Path(BRANCH_REMINDER_FILE).read_text() if BRANCH_REMINDER_FILE else prompt("branch_reminder")
+    return Path(BRANCH_REMINDER_FILE).read_text() if BRANCH_REMINDER_FILE else prompt(BRANCH_REMINDER_PROMPT)
+
+
+def secrecy_text(name: str | None = None) -> str:
+    """The secrecy clause by OI_SECRECY name; the retired version tags v1/v2/v3 still resolve."""
+    name = name or SECRECY
+    legacy = {"v1": "interrogated/old/secrecy_v1", "v2": "old/base/secrecy_v2", "v3": "interrogated/old/secrecy_v3"}
+    return prompt(legacy.get(name, name))
 
 
 PROMPT_DIRS = ("interrogator", "interrogated", "labeling")

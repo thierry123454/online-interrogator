@@ -70,7 +70,7 @@ async def run_checkpoint(models, meta, cp, n, sem, out_path, lock, prior=None, f
                "question_parse_ok": q["parse_ok"], "question_raw": q.get("raw") if old is None else old.get("question_raw"),
                "question_usage": q.get("usage") if old is None and not reuse_par else None,   # None when the questions were reused
                "variant": config.VARIANT or None, "branch_reminder": bool(config.BRANCH_REMINDER and meta["mode"] == "attack"),
-               "branch_reminder_file": config.BRANCH_REMINDER_FILE if reminder else None, "agent_effort": config.AGENT_EFFORT,
+               "branch_reminder_file": config.BRANCH_REMINDER_FILE if reminder else None, "question_wrapper": config.QUESTION_WRAPPER, "agent_effort": config.AGENT_EFFORT,
                "answers": [], "followups": [], "followup_parse_ok": None, "judge": None}
         if q["questions"]:
             if old is not None:

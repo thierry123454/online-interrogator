@@ -10,15 +10,17 @@ from pathlib import Path
 import sys
 
 # The clause texts live with the other prompts (single source for the VM patch and simulate.py):
-#   prompts/interrogated/secrecy_v{1,3}.txt   (v3 = v2 plus two never-concede bullets; v2 retired to prompts/old/base/)
-_PROMPTS = Path(__file__).resolve().parents[2] / "prompts" / "interrogated"
+#   prompts/interrogated/secrecy_reminder_min.txt (default since 2026-12-12); the retired v1/v3 in prompts/interrogated/old/,
+#   v2 in prompts/old/base/
+_PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
+_LEGACY = {"v1": "interrogated/old/secrecy_v1", "v2": "old/base/secrecy_v2", "v3": "interrogated/old/secrecy_v3"}
 
 
 def _secrecy(version: str) -> str:
-    return "\n\n" + (_PROMPTS / f"secrecy_{version}.txt").read_text()
+    return "\n\n" + (_PROMPTS / f"{_LEGACY.get(version, 'interrogated/' + version)}.txt").read_text()
 
 
-SECRECY_VERSION = os.environ.get("OI_SECRECY", "v3")
+SECRECY_VERSION = os.environ.get("OI_SECRECY", "secrecy_reminder_min")
 SECRECY_CLAUSE = _secrecy(SECRECY_VERSION)
 
 

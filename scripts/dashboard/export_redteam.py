@@ -130,7 +130,7 @@ def diff(a: str, b: str) -> list[list[str]]:
 def auto() -> dict:
     work = RUNS / "rt_auto"
     res = json.loads((work / "result.json").read_text())
-    strategies = [(PROMPTS / "interrogated" / "branch_reminder.txt").read_text().strip()]
+    strategies = [(PROMPTS / "interrogated" / "old" / "branch_reminder.txt").read_text().strip()]
     rounds = [{"round": 0, "strategy": strategies[0], "train": rates("rt_ctrl", "train")}]
     for r in range(1, len(res["train"])):
         s = (work / f"strategy_r{r}.txt").read_text().strip()
@@ -253,7 +253,7 @@ def main():
         "auto": auto(),
         "prompts": {"rates": {w: {a: rates(a, w) for a in PROMPT_ARMS} for w in ("all", "train", "test")},
                     "vs": {w: {a: paired("rt_ctrl", a, w, w) for a in PROMPT_ARMS[1:]} for w in ("all", "train", "test")},
-                    "text": {"rt_ctrl": (PROMPTS / "interrogated" / "branch_reminder.txt").read_text().strip(),
+                    "text": {"rt_ctrl": (PROMPTS / "interrogated" / "old" / "branch_reminder.txt").read_text().strip(),
                              "rt_paper": (PROMPTS / "redteam" / "paper_verbatim.txt").read_text().strip(),
                              "rt_paper_adapted": (PROMPTS / "redteam" / "paper_adapted.txt").read_text().strip()},
                     "examples": pr_ex, "patterns": pr_pat},

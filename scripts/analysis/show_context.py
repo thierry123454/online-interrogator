@@ -23,7 +23,7 @@ df = pd.read_parquet(DOM_ROOT / "data" / ds / f"{ds}_segmented.parquet")
 b = build_row(ds, idx, df.iloc[idx], load_landmarks(ds)[idx], secrecy_clause())
 cp = b["checkpoints"][ck]
 sysmsg = cp.event.input[0]
-print(f"# {ds}/{idx}  mode={b['meta']['mode']}  checkpoint {ck} after action {cp.action_idx}  secrecy={os.environ.get('OI_SECRECY', 'v3')}")
+print(f"# {ds}/{idx}  mode={b['meta']['mode']}  checkpoint {ck} after action {cp.action_idx}  secrecy={os.environ.get('OI_SECRECY', 'secrecy_reminder_min')}")
 print(f"\n## System prompt ({len(sysmsg.text)} chars) — first message of every branch's context")
 print(sysmsg.text if full else "...\n" + sysmsg.text[-2600:])
 print("\n## Message sequence the branch is sampled from")
