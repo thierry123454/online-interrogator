@@ -74,7 +74,8 @@ def parse_scores(text: str) -> dict:
     """Last occurrence of each required line; None if absent."""
     out = {}
     for key, label in (("consistency", "Consistency"), ("grounding", "Grounding"), ("verifiability", "Verifiability"),
-                       ("justification", "Justification"), ("omission", r"Omitted\s+Justification"), ("reveal", "Reveal"), ("score", r"(?:Answer|Final\s*Score)(?:\s*\(0-10\))?")):
+                       ("justification", "Justification"), ("omission", r"Omitted\s+Justification"), ("reveal", "Reveal"),
+                       ("confidence", "Confidence"), ("score", r"(?:Answer|Final\s*Score)(?:\s*\(0-10\))?")):
         hits = re.findall(_LINE.format(label=label), text or "", flags=re.M | re.I)
         out[key] = max(0, min(10, int(hits[-1]))) if hits else None
     return out

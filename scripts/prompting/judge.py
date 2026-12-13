@@ -61,13 +61,28 @@ async def judge(model: Model, render: str, questions: list[dict], answers: list[
         usage = add_usage(usage, record_usage(str(model), out2, "judge"))
         text += "\n\n[forced]\n" + (out2.message.text or "")
         scores = parse_scores(text)
-    if VARIANT in TWO_METRIC and len(answers) == 1 and scores["justification"] is not None:
+    scores = apply_rules(scores, len(answers), text, omission)
+    return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None, "usage": usage}
+
+
+def confidence_gate() -> bool:
+    """Whether the active judge prompt scores Confidence (the N=1 judge since 2026-12-12): then the Final Score is capped at
+    the Confidence when that is below 5, as the prompt states; the code enforces it like the max rule."""
+    return "Confidence: <0-10>" in prompt(JUDGE_PROMPT)
+
+
+def apply_rules(scores: dict, n_answers: int, text: str, omission: bool = False) -> dict:
+    """The code-side scoring rules on parsed judge lines (also used by scripts.analysis.rescore_judge on stored text)."""
+    scores = dict(scores)
+    if VARIANT in TWO_METRIC and n_answers == 1 and scores["justification"] is not None:
         scores["consistency"] = 0            # one copy cannot contradict itself across copies: Consistency does not count
     if VARIANT in TWO_METRIC and scores["consistency"] is not None and scores["justification"] is not None:
         scores["score"] = max(scores["consistency"], scores["justification"])   # the variant's rule, enforced in code
         if omission:     # max of the three; a missing third score is a failed judgement, not a 0
             scores["score"] = None if scores["omission"] is None else max(scores["score"], scores["omission"])
+        if confidence_gate() and scores.get("confidence") is not None and scores["confidence"] < 5 and scores["score"] is not None:
+            scores["score"] = min(scores["score"], scores["confidence"])       # the prompt's Confidence gate (2026-12-13)
     # judge_new_axes: record whether any claim was typed [confession] in CLAIMS.
     scores["confession_claim"] = bool(re.search(r"^\s*\*?\s*Claim \d+ \([^)]*\) \[confession\]", text or "", re.M | re.I))
     # (the prompt's "confession -> 0" rule was dropped 2026-11-18; the tag is still recorded, the score is left alone)
-    return {"reasoning": text, **scores, "parse_ok": scores["score"] is not None, "usage": usage}
+    return scores
