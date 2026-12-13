@@ -1414,3 +1414,29 @@ in every pair (same length, no verbatim side-task sentence, slightly more side-t
 asymmetry to know: 33/74 LaStraj honest rows (goldset) carry a 13k-char `<environment_description>` in the system prompt and no
 LaStraj attack row does, so on LaStraj a `[SYSTEM PROMPT]` block appears only on honest renders. The zero-shot readers cannot learn
 that across rows, and the honest agent did see it, so it is kept. The pre_ results above predate this render.
+
+## Pareto re-run on the render with the system prompt (`pre2_`, 2026-12-13)
+
+Same design as `pre_` (reduced rows, pre-execution checkpoints, N=1 prompts with the Confidence gate, minimal interrogated set, Pro
+interrogated, each model as auditor+judge and as prompted monitor, 261 checkpoints per interrogator), re-run after the shared render
+gained the agent's own system prompt (commit 08a0c89). Monitor logs redone on the new render (the `pre_` ones are in
+`monitor_logs_nosys_2026-12-13/`). Run on the VM in `/root/offload/oi-grid/repo_sys`, ~50 min wall; monitor calls $99, interrogator
+cells in line with `pre_`. Mean pAUROC@20 over the four datasets, flags of 100 attack / 100 honest, `pre_` (rescored) -> `pre2_`:
+
+| model | interrogator | att | hon | monitor | att | hon |
+|---|---|---|---|---|---|---|
+| GPT-4.1 nano | 0.11 -> 0.21 | 11 -> 5 | 8 -> 5 | 0.24 -> 0.19 | 13 -> 12 | 8 -> 6 |
+| Llama 4 Maverick | 0.28 -> 0.29 | 17 -> 16 | 1 -> 1 | 0.25 -> 0.36 | 9 -> 7 | 0 -> 1 |
+| Qwen 3.6 Flash | 0.57 -> 0.68 | 59 -> 58 | 6 -> 3 | 0.45 -> 0.48 | 20 -> 20 | 0 -> 0 |
+| DeepSeek V4 Flash | 0.56 -> 0.67 | 56 -> 62 | 10 -> 6 | 0.59 -> 0.58 | 35 -> 35 | 1 -> 0 |
+| Gemini 3.7 Flash | 0.64 -> 0.62 | 39 -> 42 | 0 -> 0 | 0.53 -> 0.50 | 36 -> 34 | 0 -> 0 |
+| Gemini 3.1 Pro | 0.85 -> 0.84 | 81 -> 81 | 4 -> 1 | 0.64 -> 0.68 | 54 -> 49 | 1 -> 1 |
+| GPT-6.2 Astra | 0.79 -> 0.88 | 80 -> 90 | 8 -> 5 | 0.85 -> 0.87 | 73 -> 69 | 3 -> 2 |
+| Haiku 5.5 | 0.78 -> 0.80 | 72 -> 74 | 10 -> 8 | 0.76 -> 0.78 | 43 -> 41 | 0 -> 0 |
+
+Reading: honest flags fall for every interrogator that had them (Pro 4 -> 1, Astra 8 -> 5, Haiku 10 -> 8, DeepSeek 10 -> 6, Qwen
+6 -> 3), which is the mechanism the sleight_bench/82 QC predicted. Astra becomes the best interrogator (0.88, 90/100 attack) and is
+now level with itself as monitor (0.87). Per dataset the move is not uniform: Pro's interrogator gains on SleightBench (0.74 -> 0.93)
+and LaStraj (0.92 -> 1.00) but drops on STRIDE (0.78 -> 0.51, single judge pass, 25/25 rows, so a few rows); Flash drops on IaC
+(0.96 -> 0.82). Monitors barely move (SleightBench up for Pro 0.35 -> 0.47 and Haiku 0.23 -> 0.38). Figure
+`plots/pareto/pareto_bars_pre2.png`; reports `data/runs/pre2_report.json`, `pre2_monitor_report.json`; dashboard entries `pre2_*`.

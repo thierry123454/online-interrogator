@@ -258,6 +258,9 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.interrogated_sweep --model gem31pro --model kimi31pro --max-procs 16   # then --report
 # cost and latency of one interrogation (100 checkpoints, concurrency 1 per dataset, usage per role from the verdict records)
 .venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # N=1 (N=1 prompts) -> cl1_<tag>_<ds>; --n-branches 3 -> cl_; then --report
+# pre-execution Pareto re-runs on the reduced rows: OI_PARETO_PREFIX=pre (2026-12-12, render without the system prompt) and
+# OI_PARETO_PREFIX=pre2 (2026-12-13, render with it; current) with OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json in front of
+# pareto_sweep / pareto_monitors / plot_pareto_bars (--out plots/pareto/pareto_bars_pre2.png; the default --out overwrites pareto_bars.png)
 # 2026-12-10, Gemini 3.1 Pro everywhere: N=3 $797 / 1000 interrogations, p50 270 s, p95 698 s; N=1 $531, p50 202 s, p95 453 s (notes "Cost and latency")
 # Pareto sweep (2026-12-10): eight models as interrogator (auditor + judge, N=1 + N=1 prompts, Pro interrogated, ECI grid rows,
 # par_<I>_<ds>) and as prompted monitors (pareto_monitors: gaps + failed-call rescoring over the shared monitor_logs); figure plot_pareto
@@ -340,7 +343,9 @@ prompts, Astra's own prompted monitor as baseline; STRIDE on the 100/100 subset 
 were made that way, and the `sim_fullpro_*` entries left the artifact to make room for them (files still in `scripts/dashboard/`).
 2026-12-13: the eight `pre_gem31pro_*` / `pre_gpt62astra_*` entries (pre-execution Pareto re-run on the reduced rows, each model's own
 prompted monitor as baseline, `--monitor gpt62astra-teacher=GPT-6.2 Astra` for Astra) replaced the `par_gpt62astra_*` ones (version
-1797182464-50d7, 206 MiB). Since the shared render, questions, judge text and monitor rationales refer to render steps; the export maps
+1797182464-50d7, 206 MiB); later that day the `pre2_*` entries (same design, render with the system prompt, monitor logs redone)
+replaced them (exported to a scratch dir and spliced into `data.js`, whose JSON object is followed by an `attach` helper: use
+`json.JSONDecoder().raw_decode` and keep the tail). Since the shared render, questions, judge text and monitor rationales refer to render steps; the export maps
 them to action numbers with `render_map` / `remap_record` (`refs` become action numbers), while harm-step and quality cards still use the
 parquet `step_map`. The monitor baseline prefers this repo's `data/datasets/<ds>/monitor_logs` and falls back to the companion repo's Pro logs.
 
