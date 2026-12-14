@@ -252,6 +252,9 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.filtering.confession_classify data/runs/sim_x_*      # classify stored answers, no redraws (~$1 per 60/60)
 .venv/bin/python -m scripts.analysis.show_context control_arena_iac 346 0        # what a branched copy actually sees
 .venv/bin/python -m scripts.analysis.ckpt_table data/runs/sim_big_control_arena_iac attack
+# failure-mode judge (2026-12-14): classifies every interrogator false positive / negative of a dashboard-exported run into the owner's
+# categories (+ other) from the ask-tab context; prompt prompts/labeling/failure_modes.txt, results data/runs/failure_modes/<run>.jsonl
+.venv/bin/python -m scripts.analysis.failure_modes --run pre2_gem31pro --run pre2_gpt62astra [--dry-run | --report]   # run on the VM
 
 # interrogated-model sweep (2026-12-09): Gemini 3.1 Pro writes the questions and judges, the interrogated model varies; base
 # runs pro3_gem31pro_<ds> write the questions, the other models reuse them (--questions-from); --smoke = N=1 on 4 attack rows
