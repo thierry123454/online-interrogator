@@ -272,9 +272,8 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 .venv/bin/python -m scripts.analysis.pareto_monitors --estimate|--report           # data/runs/par_monitor_report.json
 .venv/bin/python -m scripts.plotting.plot_pareto                                   # plots/pareto/pareto.png (--latency, --placeholder)
 OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .venv/bin/python -m scripts.plotting.plot_pareto_bars
-#   -> plots/pareto/pareto_bars.png (the current figure, full rows): three quality bars per model (by ECI): interrogator Final Score, interrogator
-#   half-weight unjustified-claim count (justified: no = 1, partly = 0.5, max over checkpoints; pareto_sweep report's *_half fields), prompted
-#   monitor; whiskers = 95% stratified bootstrap of the mean over datasets (mean_ci); and, since 2026-12-14, one token-usage
+#   -> plots/pareto/pareto_bars.png (the current figure, full rows): quality bars per model (by ECI, whiskers = 95% stratified bootstrap of the
+#   mean over datasets, the reports' mean_ci) and, since 2026-12-14, one token-usage
 #   panel (input + output tokens per 1000 calls: one interrogation split into question / answer / analysis next to one prompted-monitor
 #   call); USD and latency are still printed. Earlier figures (par_, pre_ and pre2 bars, pareto.png scatter, latency_contended) are in plots/pareto/old/
 

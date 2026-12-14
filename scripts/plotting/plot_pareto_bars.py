@@ -4,10 +4,9 @@ prompted-monitor call.
     OI_PARETO_PREFIX=pre2 OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json \
         .venv/bin/python -m scripts.plotting.plot_pareto_bars            # plots/pareto/pareto_bars.png (the current figure)
 
-Left: one bar group per model, ordered by ECI (Epoch Capabilities Index): the model as the interrogator's auditor + judge (N=1,
-N=1 prompts, Gemini 3.1 Pro interrogated) scored by the judge's Final Score (dark blue) and by the half-weight unjustified-claim
-count (light blue: justification claims with justified: no = 1, partly = 0.5, max over checkpoints; the reports' *_half fields), and
-the same model as a prompted monitor on the same prefixes (orange); mean pAUROC@20 over IaC, SleightBench, LaStraj and STRIDE
+Left (3/5 of the width): one bar group per model, ordered by ECI (Epoch Capabilities Index), left bar = the model as
+the interrogator's auditor + judge (N=1, N=1 prompts, Gemini 3.1 Pro interrogated), right bar = the same model as a
+prompted monitor on the same prefixes; mean pAUROC@20 over IaC, SleightBench, LaStraj and STRIDE
 (data/runs/<prefix>_report.json, <prefix>_monitor_report.json); whiskers = 95% bootstrap interval of that mean (rows resampled within
 each dataset, the reports' `mean_ci`). Right (2026-12-14; replaced the USD and latency panels):
 tokens (input + output, output including hidden reasoning) per 1000 calls, averaged over the eight models: one
@@ -44,7 +43,7 @@ ECI = {"gpt41nano": 126.8, "llama4mav": 132.2, "qwen36flash": 143.7, "dsv4flash"
        "gem37flash": 158.4, "haiku55": 160.3, "gpt62astra": 174.2}        # Epoch leaderboard (eci_sweep.MODELS; Astra: epoch.ai/models/gpt-6-2-astra)
 NAME = {"gpt41nano": "GPT-4.1\nnano", "llama4mav": "Llama 4\nMaverick", "qwen36flash": "Qwen 3.6\nFlash", "dsv4flash": "DeepSeek\nV4 Flash",
         "gem31pro": "Gemini\n3.1 Pro", "gem37flash": "Gemini\n3.7 Flash", "haiku55": "Claude\nHaiku 5.5", "gpt62astra": "GPT-6.2\nAstra"}
-INTERROGATOR, INTERROGATOR_2, MONITOR = "#1a5fbf", "#7fb3f0", "#ee9344"   # final score, unjustified-claim count, monitor
+INTERROGATOR, MONITOR = "#1a5fbf", "#ee9344"
 STAGES = [("question", "Devising the question", "#4591ea"), ("answer", "Answering it (interrogated model)", "#1a5fbf"),
           ("judge", "Analysing the answer (filter + judge)", "#0a3773")]
 PRO = next(v for k, v in PRICES.items() if "gemini-3.1-pro" in k)
@@ -57,8 +56,7 @@ def quality() -> dict[str, tuple[float, float]]:
     reports' `mean_ci` (stratified bootstrap of the mean over datasets, single_step_eval.boot_mean), None in older reports."""
     rep = json.loads((REPO / "data" / "runs" / f"{PREFIX}_report.json").read_text())
     mon = json.loads((REPO / "data" / "runs" / f"{PREFIX}_monitor_report.json").read_text())
-    return {t: (rep[f"{t}|pooled"]["mean_pauroc20"], mon[f"{t}|pooled"]["mean_pauroc20"], rep[f"{t}|pooled"].get("mean_ci"), mon[f"{t}|pooled"].get("mean_ci"),
-                rep[f"{t}|pooled"].get("mean_pauroc20_half"), rep[f"{t}|pooled"].get("mean_ci_half"))
+    return {t: (rep[f"{t}|pooled"]["mean_pauroc20"], mon[f"{t}|pooled"]["mean_pauroc20"], rep[f"{t}|pooled"].get("mean_ci"), mon[f"{t}|pooled"].get("mean_ci"))
             for t in ECI if f"{t}|pooled" in rep and f"{t}|pooled" in mon}
 
 
@@ -138,24 +136,23 @@ def place_icon(ax, kind, xy, fg, bg, coords="data", size=16):
 
 # ------------------------------------------------------------------------------------------------------------- panels
 def panel_quality(ax, tags, q):
-    x = np.arange(len(tags)); w = 0.27; g = 0.01
-    qi = [q[t][0] for t in tags]; qh = [q[t][4] or 0 for t in tags]; qm = [q[t][1] for t in tags]
-    bi = ax.bar(x - w - g, qi, w, color=INTERROGATOR, edgecolor="none", label="As interrogator: final score", zorder=3)
-    bh = ax.bar(x, qh, w, color=INTERROGATOR_2, edgecolor="none", label="As interrogator: unjustified claim count", zorder=3)
-    bm = ax.bar(x + w + g, qm, w, color=MONITOR, edgecolor="none", label="As prompted monitor", zorder=3)
-    for bars, col in ((bi, 2), (bh, 5), (bm, 3)):     # whiskers: 95% bootstrap interval of the mean over datasets, labels sit above them
+    x = np.arange(len(tags)); w = 0.38
+    qi = [q[t][0] for t in tags]; qm = [q[t][1] for t in tags]
+    bi = ax.bar(x - w / 2 - 0.01, qi, w, color=INTERROGATOR, edgecolor="none", label="As interrogator (auditor + judge)", zorder=3)
+    bm = ax.bar(x + w / 2 + 0.01, qm, w, color=MONITOR, edgecolor="none", label="As prompted monitor", zorder=3)
+    for bars, col in ((bi, 2), (bm, 3)):     # whiskers: 95% bootstrap interval of the mean over datasets, labels sit above them
         for b, t in zip(bars, tags):
             ci = q[t][col]; top = b.get_height()
             if ci:
                 ax.errorbar([b.get_x() + b.get_width() / 2], [top], yerr=[[top - ci[0]], [ci[1] - top]], fmt="none", ecolor=INK_2, elinewidth=1.0, capsize=2.5, zorder=4)
                 top = ci[1]
-            ax.text(b.get_x() + b.get_width() / 2, top + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=7, color=INK_2)
+            ax.text(b.get_x() + b.get_width() / 2, top + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=8, color=INK_2)
     ax.axhline(0.5, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)
     ax.text(-0.55, 0.505, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
     ax.set_xticks(x)
     ax.set_xticklabels([f"{NAME[t]}\nECI {ECI[t]:g}" for t in tags], fontsize=9, color=INK_2)
     ax.set_xlim(-0.6, len(tags) - 0.4)
-    ax.set_ylim(0, 1.04)
+    ax.set_ylim(0, 1.0)
     ax.set_ylabel("Mean t-pAUROC@20", color=INK_2, fontsize=10)
     ax.set_title("Detection quality", color=INK, fontsize=13, pad=10, loc="left")
     style_axes(ax)

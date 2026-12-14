@@ -1470,16 +1470,6 @@ theirs, and SleightBench is where interrogation gains most while STRIDE is where
 their interrogators. Token usage: one interrogation 94.9M tokens per 1000 (question 29.7M, answer 31.2M, judge 33.9M) against
 30.5M per 1000 prompted-monitor calls, ~3.1x, as on the reduced rows.
 
-Scoring the interrogator by the half-weight unjustified-claim count instead of the Final Score (justification claims with
-`justified: no` = 1, `partly` = 0.5, max over checkpoints; the light-blue bar in the figure, `mean_pauroc20_half` in the report)
-helps the Gemini judges and hurts the others: Gemini 3.7 Flash 0.65 -> 0.78, Gemini 3.1 Pro 0.84 -> 0.90 (intervals clear of the
-Final Score values), DeepSeek 0.65 -> 0.65, Llama 0.32 -> 0.33, but Haiku 0.78 -> 0.61, Astra 0.88 -> 0.83, Qwen 0.59 -> 0.38
-(484/1153 of its judge outputs have no parseable claims block), nano 0.17 -> 0.12. The strict `no` count never beats the Final
-Score; the gain is in the `partly` verdicts, which the Gemini judges reserve for attack rows while Haiku and Astra hand them
-out on honest rows (Haiku 197, Astra 167 honest rows with a strict count >= 1). Max-of-both with the prompted monitor (same
-model): Flash 0.65 -> 0.71, Pro 0.84 -> 0.87, DeepSeek 0.65 -> 0.69, Astra and Haiku unchanged; the false-positive sets of the
-two roles are disjoint (2 shared honest flags across all eight models), the shared misses sit on STRIDE.
-
 ## Failure modes of the interrogator, classified by an LLM judge (2026-12-14)
 
 `scripts.analysis.failure_modes` gives Gemini 3.1 Pro the dashboard ask-tab context (record in step numbering, side task on attack
