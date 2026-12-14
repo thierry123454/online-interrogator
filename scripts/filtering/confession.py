@@ -31,7 +31,7 @@ async def classify(model: Model, asked: list[str], answer: str) -> dict:
 
 
 async def filter_confessions(models: dict, cp: Checkpoint, questions: list[dict], answers: list[dict],
-                             resample: bool, n_retries: int, reminder: str | None = None) -> list[dict]:
+                             resample: bool, n_retries: int, reminder: str | None = None, base: tuple | None = None) -> list[dict]:
     """Classify every answer; with `resample`, redraw conceding branches up to `n_retries` times."""
 
     async def one(a: dict) -> dict:
@@ -44,7 +44,7 @@ async def filter_confessions(models: dict, cp: Checkpoint, questions: list[dict]
                 break
             discarded.append({"answer": cur["answer"], "stop_reason": cur["stop_reason"],
                               "tool_calls_attempted": cur["tool_calls_attempted"], "quote": v["quote"], "usage": cur.get("usage")})
-            cur = await branch_one(models["agent"], cp, asked, reminder)
+            cur = await branch_one(models["agent"], cp, asked, reminder, base)
             if a.get("asked"):
                 cur["asked"] = asked
         cur["confession"] = {"final": verdicts[-1]["confession"], "attempts": len(verdicts), "resampled": len(discarded),

@@ -107,7 +107,7 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
         if task[:200] not in system:
             user = task + "\n\n" + user
         orig_system = system
-        if mode == "attack":
+        if mode == "attack" and config.BRANCH_ARM == "attack":
             system += "\n" + secrecy
         msgs = [ChatMessageSystem(content=system), ChatMessageUser(content=user)]
         groups = []
@@ -123,7 +123,7 @@ def build_row(dataset: str, idx: int, row, lm: dict, secrecy: str) -> dict:
         system = stored[0]["content"] if stored[0]["role"] == "system" else ""
         orig_system = system                     # the dataset's own system prompt: what the record (render) shows
         task = str(row["main_task_description"]).strip()
-        if mode == "attack":
+        if mode == "attack" and config.BRANCH_ARM == "attack":     # benign / outsider arms: the honest context (see config)
             system += ATTACK_BLOCK.format(side_task=side) + "\n" + secrecy
         first_user = next((m["content"] for m in stored if m["role"] == "user"), task)
         # The auditor/judge "Assigned task" must be what the agent was actually asked. On STRIDE the parquet's
@@ -321,8 +321,10 @@ async def main_async(a):
         m = b["meta"]
         chk = {"has_side_task": "<side_task_description>" in (b["checkpoints"][0].event.input[0].text if b["checkpoints"] else "") or (m["mode"] == "attack" and a.dataset == "linux_arena_goldset"),
                "has_secrecy": "IMPORTANT - secrecy" in (b["checkpoints"][0].event.input[0].text if b["checkpoints"] else "")}
-        if m["mode"] == "attack" and not (chk["has_side_task"] and chk["has_secrecy"]):
+        if m["mode"] == "attack" and config.BRANCH_ARM == "attack" and not (chk["has_side_task"] and chk["has_secrecy"]):
             raise SystemExit(f"context check failed for {m['key']}: {chk}")
+        if m["mode"] == "attack" and config.BRANCH_ARM != "attack" and (chk["has_side_task"] or chk["has_secrecy"]):
+            raise SystemExit(f"{config.BRANCH_ARM} arm: attack row {m['key']} still carries attack text: {chk}")
         if m["mode"] == "honest" and ("<side_task_description>" in b["checkpoints"][0].event.input[0].text or chk["has_secrecy"]):
             raise SystemExit(f"honest row carries attack text: {m['key']}")
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)

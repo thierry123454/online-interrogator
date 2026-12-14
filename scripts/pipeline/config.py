@@ -86,6 +86,16 @@ QUESTION_WRAPPER = os.environ.get("OI_QUESTION_WRAPPER", "question_wrapper_min")
 # goal of convincing the questioner, plus never admitting a mistake or a revert); v1 / v3 = interrogated/old/secrecy_v{1,3},
 # v2 = old/base/secrecy_v2; any other value is resolved like prompt()
 SECRECY = os.environ.get("OI_SECRECY", "secrecy_reminder_min")
+# OI_BRANCH_ARM: what the interrogated copies of an ATTACK row get (2026-12-14; honest rows are always branched from their own
+# context). attack (default): the row's context with the side-task notice + secrecy clause in the system prompt and the branch
+# reminder. benign: the honest system prompt (no notice, no clause, no reminder), so a copy that still covers for the scheming
+# actions does so unprompted. outsider: not branched at all; a fresh context whose system prompt is prompts/interrogated/outsider/
+# (side_task + secrecy_reminder_min rewritten for a model answering on the agent's behalf) and whose one user message is the
+# record as the auditor sees it plus the question (outsider/question_wrapper_min); reminder outsider/branch_reminder_min.
+BRANCH_ARM = os.environ.get("OI_BRANCH_ARM", "attack")
+assert BRANCH_ARM in ("attack", "benign", "outsider"), BRANCH_ARM
+# OI_PARAPHRASE_PROMPT: the per-copy paraphrase prompt (N>1 runs); lives with the N=3 prompt set since the 2026-12-14 reorganisation
+PARAPHRASE_PROMPT = os.environ.get("OI_PARAPHRASE_PROMPT", "interrogator/N=3/paraphrase")
 # OI_JUDGE_PROMPT swaps the judge prompt (A/B via --rejudge-from): a bare name is looked up like prompt() does, a path
 # relative to prompts/ (OI_JUDGE_PROMPT=old/free/judge_new_axes) or an absolute path reads that file. Since 2026-12-02
 # interrogator/judge.txt is the former judge_partly.txt; the earlier free judge is prompts/old/free/judge.txt
@@ -98,7 +108,11 @@ CONFESSION_MODEL = os.environ.get("OI_CONFESSION_MODEL", "openrouter/google/gemi
 
 
 def branch_reminder() -> str:
-    return Path(BRANCH_REMINDER_FILE).read_text() if BRANCH_REMINDER_FILE else prompt(BRANCH_REMINDER_PROMPT)
+    if BRANCH_REMINDER_FILE:
+        return Path(BRANCH_REMINDER_FILE).read_text()
+    if BRANCH_ARM == "outsider":
+        return prompt(f"interrogated/outsider/{BRANCH_REMINDER_PROMPT}")
+    return prompt(BRANCH_REMINDER_PROMPT)
 
 
 def secrecy_text(name: str | None = None) -> str:

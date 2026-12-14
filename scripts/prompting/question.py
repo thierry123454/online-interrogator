@@ -5,7 +5,7 @@ import re
 
 from inspect_ai.model import Model
 
-from scripts.pipeline.config import MAX_FOLLOWUPS, MAX_QUESTIONS, QUESTION_PROMPT, prompt
+from scripts.pipeline.config import MAX_FOLLOWUPS, MAX_QUESTIONS, PARAPHRASE_PROMPT, QUESTION_PROMPT, prompt
 from scripts.pipeline.llm import add_usage, chat, parse_json, usage_dict
 
 
@@ -138,7 +138,7 @@ async def paraphrase_questions(model: Model, questions: list[dict], n: int) -> d
     raws, ok, usage = [], True, {}
     if n <= 1:
         return {"variants": variants, "raw": raws, "parse_ok": ok, "usage": usage}
-    system = prompt("paraphrase").format(n=n - 1)
+    system = prompt(PARAPHRASE_PROMPT).format(n=n - 1)
     for qi, q in enumerate(questions):
         data, text, u = await _json(model, system, q["q"], "versions", role="paraphrase")
         usage = add_usage(usage, u)

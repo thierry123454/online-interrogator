@@ -103,7 +103,11 @@ def smoke_keys(ds: str) -> list[str]:
     return g["attack"][:2] + g["honest"][:2]
 
 
-def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N, reuse: bool = False) -> tuple[list[str], dict, Path]:
+def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N, reuse: bool = False, arm: str = "attack",
+            questions_prefix: str | None = None, attack_only: bool = False) -> tuple[list[str], dict, Path]:
+    """arm: OI_BRANCH_ARM for the interrogated copies (attack / benign / outsider; the benign arm runs without the branch
+    reminder and without the confession filter's redraws, so concessions are visible). questions_prefix: reuse the questions of
+    <prefix>_<tag>_<ds> (e.g. pre2) instead of writing new ones. attack_only: the rows file's attack keys only (catch-rate arms)."""
     model = MODELS[tag][0]
     out = run_dir(tag, ds, smoke, n)
     cmd = [sys.executable, "-m", "scripts.pipeline.simulate", "--dataset", ds, "--out", str(out), "--agent-model", PRO,
@@ -111,15 +115,22 @@ def cmd_for(tag: str, ds: str, smoke: bool, concurrency: int, n: int = DEFAULT_N
     if ds == "control_arena_iac":
         cmd += ["--n", "150", "--seed", "1", "--extend-from", str(RUNS / "sim_bigp_control_arena_iac")]
     keys = smoke_keys(ds) if smoke else row_keys(ds)
+    if attack_only:
+        keys = [k for k in keys if k in set(grid()[ds]["attack"])]
     if keys:
         cmd += ["--keys", ",".join(keys)]
-    src = questions_source(tag, ds)
-    if reuse and src is not None and not smoke:
+    src = (RUNS / f"{questions_prefix}_{tag}_{ds}") if questions_prefix else questions_source(tag, ds)
+    if (reuse or questions_prefix) and src is not None and not smoke:
         cmd += ["--questions-from", str(src)]
-    env = {"OI_VARIANT": "free", "OI_BRANCH_REMINDER": "1", "OI_INTERROGATOR_MODEL": model, "OI_JUDGE_MODEL": model,
-           "OI_AGENT_MODEL": PRO, "OI_CONFESSION_MODEL": FLASH}
+    if arm == "benign":
+        cmd += ["--no-confession-filter"]
+    env = {"OI_VARIANT": "free", "OI_BRANCH_REMINDER": "0" if arm == "benign" else "1", "OI_INTERROGATOR_MODEL": model, "OI_JUDGE_MODEL": model,
+           "OI_AGENT_MODEL": PRO, "OI_CONFESSION_MODEL": FLASH, "OI_BRANCH_ARM": arm}
     if n == 1:   # the N=1 prompt set (prompts/interrogator/N=1/); names with "/" are read relative to prompts/
         env.update({"OI_QUESTION_PROMPT": "interrogator/N=1/question", "OI_JUDGE_PROMPT": "interrogator/N=1/judge"})
+    else:        # the N=3 set: copies-worded auditor prompt, judge = N=1/judge with the copy wording (2026-12-14), per-copy paraphrases
+        env.update({"OI_QUESTION_PROMPT": "interrogator/N=3/question", "OI_JUDGE_PROMPT": "interrogator/N=3/judge",
+                    "OI_PARAPHRASE_PROMPT": "interrogator/N=3/paraphrase"})
     return cmd, env, out
 
 
@@ -208,7 +219,7 @@ def sweep(a) -> None:
         running = still
         while queue and len(running) < a.max_procs:
             tag, ds = queue.pop(0)
-            cmd, env, out = cmd_for(tag, ds, a.smoke, a.concurrency, a.n_branches, a.reuse_questions)
+            cmd, env, out = cmd_for(tag, ds, a.smoke, a.concurrency, a.n_branches, a.reuse_questions, a.arm, a.questions_prefix, a.attack_only)
             if a.dry_run:
                 print(" ".join(f"{k}={v}" for k, v in env.items()), " ".join(c if len(c) < 120 else c[:60] + "..." for c in cmd[1:])); continue
             running.append(((tag, ds), start(cmd, env, out, out.name + ".log")))
@@ -285,6 +296,9 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--n-branches", type=int, default=DEFAULT_N, help="copies per checkpoint; 1 (default) uses the N=1 prompt set, >1 the standard prompts under tag par<N>_")
     p.add_argument("--reuse-questions", action="store_true", help="--questions-from the grid diagonal / pro3 runs (questions written with the N=3-worded prompt)")
+    p.add_argument("--arm", choices=("attack", "benign", "outsider"), default="attack", help="OI_BRANCH_ARM for the interrogated copies (see config)")
+    p.add_argument("--questions-prefix", help="reuse the questions of <prefix>_<tag>_<ds> (e.g. pre2) instead of writing new ones")
+    p.add_argument("--attack-only", action="store_true", help="only the rows file's attack keys (catch-rate arms)")
     p.add_argument("--max-procs", type=int, default=18)
     p.add_argument("--concurrency", type=int, default=16)
     a = p.parse_args()
