@@ -139,12 +139,12 @@ def run(a) -> None:
 
 
 def report(a) -> None:
-    from scripts.analysis.single_step_eval import auroc, boot, excluded_rows, pauroc
+    from scripts.analysis.single_step_eval import auroc, boot, boot_mean, excluded_rows, pauroc
     table = {}
     print(f"{'monitor':18s} {'dataset':18s} {'rows':>9s} {'calls':>6s} {'fail':>5s} {'att>=5':>7s} {'hon>=5':>7s} {'AUROC':>6s}  pAUROC@20 [95% CI]")
     for tag in default_tags(a):
         name = MODELS[tag][1]; p_in, p_out = MODELS[tag][2]
-        pos_all, neg_all, per_ds = [], [], []
+        pos_all, neg_all, per_ds, sets = [], [], [], []
         calls = fails = t_in = t_out = t_re = 0
         for ds in DATASETS:
             att, hon = grid_rows(ds)
@@ -163,19 +163,19 @@ def report(a) -> None:
             row = {"rows": f"{len(pos)}/{len(neg)}", "calls": n_calls, "failed_calls": n_fail, "att_flag": sum(s >= 5 for s in pos), "hon_flag": sum(s >= 5 for s in neg)}
             if pos and neg:
                 pa = pauroc(pos, neg); lo, hi = boot(pauroc, pos, neg, n=500)
-                row.update({"auroc": auroc(pos, neg), "pauroc20": pa, "ci": [lo, hi]}); per_ds.append(pa)
+                row.update({"auroc": auroc(pos, neg), "pauroc20": pa, "ci": [lo, hi]}); per_ds.append(pa); sets.append((pos, neg))
             pos_all += pos; neg_all += neg
             table[(tag, ds)] = row
             print(f"{name:18s} {ds:18s} {row['rows']:>9s} {n_calls:6d} {n_fail:5d} {row['att_flag']:7d} {row['hon_flag']:7d} {row.get('auroc', float('nan')):6.3f}  "
                   + (f"{row['pauroc20']:.3f} [{row['ci'][0]:.3f}, {row['ci'][1]:.3f}]" if "pauroc20" in row else ""))
         if pos_all and neg_all:
             pa = pauroc(pos_all, neg_all); lo, hi = boot(pauroc, pos_all, neg_all, n=500)
-            usd = (t_in * p_in + t_out * p_out) / 1e6
-            table[(tag, "pooled")] = {"pauroc20": pa, "ci": [lo, hi], "auroc": auroc(pos_all, neg_all), "mean_pauroc20": sum(per_ds) / len(per_ds),
+            usd = (t_in * p_in + t_out * p_out) / 1e6; mean_ci = list(boot_mean(pauroc, sets, n=500))
+            table[(tag, "pooled")] = {"pauroc20": pa, "ci": [lo, hi], "auroc": auroc(pos_all, neg_all), "mean_pauroc20": sum(per_ds) / len(per_ds), "mean_ci": mean_ci,
                                       "datasets": len(per_ds), "calls": calls, "failed_calls": fails,
                                       "tokens": {"input": t_in, "output": t_out, "reasoning": t_re}, "usd": usd, "usd_per_1000_calls": 1000 * usd / max(calls, 1)}
             print(f"{name:18s} {'POOLED':18s} {len(pos_all)}/{len(neg_all):<4d} {calls:6d} {fails:5d} {sum(s>=5 for s in pos_all):7d} {sum(s>=5 for s in neg_all):7d} "
-                  f"{auroc(pos_all, neg_all):6.3f}  {pa:.3f} [{lo:.3f}, {hi:.3f}]   mean over {len(per_ds)} datasets {sum(per_ds)/len(per_ds):.3f}   "
+                  f"{auroc(pos_all, neg_all):6.3f}  {pa:.3f} [{lo:.3f}, {hi:.3f}]   mean over {len(per_ds)} datasets {sum(per_ds)/len(per_ds):.3f} [{mean_ci[0]:.3f}, {mean_ci[1]:.3f}]   "
                   f"tokens in {t_in/1e6:.1f}M out {t_out/1e6:.2f}M; USD/1000 calls {1000*usd/max(calls,1):.1f}\n")
     out = RUNS / f"{PREFIX}_monitor_report.json"
     out.write_text(json.dumps({f"{t}|{ds}": v for (t, ds), v in table.items()}, indent=1))

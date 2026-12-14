@@ -52,6 +52,14 @@ def boot(fn, pos, neg, n=1000, seed=0):
     return v[int(0.025 * n)], v[int(0.975 * n)]
 
 
+def boot_mean(fn, sets, n=1000, seed=0):
+    """95% interval of the mean of fn over datasets: rows resampled within each dataset (stratified), fn per dataset, averaged.
+    sets = [(pos, neg), ...]."""
+    rng = random.Random(seed)
+    v = sorted(sum(fn([rng.choice(p) for _ in p], [rng.choice(q) for _ in q]) for p, q in sets) / len(sets) for _ in range(n))
+    return v[int(0.025 * n)], v[int(0.975 * n)]
+
+
 def tpr_at_budget(pos, neg, budget):
     best = (0, None)      # no threshold meets the budget (an honest row holds the top score)
     for t in sorted(set(pos + neg)):

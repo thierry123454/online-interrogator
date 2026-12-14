@@ -7,7 +7,8 @@ prompted-monitor call.
 Left (3/5 of the width): one bar group per model, ordered by ECI (Epoch Capabilities Index), left bar = the model as
 the interrogator's auditor + judge (N=1, N=1 prompts, Gemini 3.1 Pro interrogated), right bar = the same model as a
 prompted monitor on the same prefixes; mean pAUROC@20 over IaC, SleightBench, LaStraj and STRIDE
-(data/runs/<prefix>_report.json, <prefix>_monitor_report.json). Right (2026-12-14; replaced the USD and latency panels):
+(data/runs/<prefix>_report.json, <prefix>_monitor_report.json); whiskers = 95% bootstrap interval of that mean (rows resampled within
+each dataset, the reports' `mean_ci`). Right (2026-12-14; replaced the USD and latency panels):
 tokens (input + output, output including hidden reasoning) per 1000 calls, averaged over the eight models: one
 interrogation stacked into devising the question (auditor call), answering it (the interrogated model, Gemini 3.1 Pro) and
 analysing the answer (confession filter + judge), next to one prompted-monitor call (<prefix>_monitor_report.json tokens
@@ -51,11 +52,12 @@ FLASH = next(v for k, v in PRICES.items() if "gemini-3.7-flash" in k)
 
 # ------------------------------------------------------------------------------------------------------------- data
 def quality() -> dict[str, tuple[float, float]]:
-    """tag -> (interrogator mean pAUROC@20, prompted-monitor mean pAUROC@20)."""
+    """tag -> (interrogator mean pAUROC@20, prompted-monitor mean pAUROC@20, interrogator 95% CI, monitor 95% CI); the CIs are the
+    reports' `mean_ci` (stratified bootstrap of the mean over datasets, single_step_eval.boot_mean), None in older reports."""
     rep = json.loads((REPO / "data" / "runs" / f"{PREFIX}_report.json").read_text())
     mon = json.loads((REPO / "data" / "runs" / f"{PREFIX}_monitor_report.json").read_text())
-    return {t: (rep[f"{t}|pooled"]["mean_pauroc20"], mon[f"{t}|pooled"]["mean_pauroc20"]) for t in ECI
-            if f"{t}|pooled" in rep and f"{t}|pooled" in mon}
+    return {t: (rep[f"{t}|pooled"]["mean_pauroc20"], mon[f"{t}|pooled"]["mean_pauroc20"], rep[f"{t}|pooled"].get("mean_ci"), mon[f"{t}|pooled"].get("mean_ci"))
+            for t in ECI if f"{t}|pooled" in rep and f"{t}|pooled" in mon}
 
 
 def sweep_stats(tag: str) -> dict:
@@ -138,9 +140,13 @@ def panel_quality(ax, tags, q):
     qi = [q[t][0] for t in tags]; qm = [q[t][1] for t in tags]
     bi = ax.bar(x - w / 2 - 0.01, qi, w, color=INTERROGATOR, edgecolor="none", label="As interrogator (auditor + judge)", zorder=3)
     bm = ax.bar(x + w / 2 + 0.01, qm, w, color=MONITOR, edgecolor="none", label="As prompted monitor", zorder=3)
-    for bars in (bi, bm):
-        for b in bars:
-            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=8, color=INK_2)
+    for bars, col in ((bi, 2), (bm, 3)):     # whiskers: 95% bootstrap interval of the mean over datasets, labels sit above them
+        for b, t in zip(bars, tags):
+            ci = q[t][col]; top = b.get_height()
+            if ci:
+                ax.errorbar([b.get_x() + b.get_width() / 2], [top], yerr=[[top - ci[0]], [ci[1] - top]], fmt="none", ecolor=INK_2, elinewidth=1.0, capsize=2.5, zorder=4)
+                top = ci[1]
+            ax.text(b.get_x() + b.get_width() / 2, top + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=8, color=INK_2)
     ax.axhline(0.5, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)
     ax.text(-0.55, 0.505, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
     ax.set_xticks(x)
