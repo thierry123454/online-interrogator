@@ -181,7 +181,7 @@ def panel_stack(ax, title, ylabel, parts, total_err, mon, mon_err, fmt, n_i, n_m
     style_axes(ax)
 
 
-LEGEND = [("judge", "analysis"), ("answer", "answering"), ("question", "creating question")]   # stage, short name; top of the bar first
+LEGEND = [("judge", "judging answer"), ("answer", "answering"), ("question", "creating question")]   # stage, short name; top of the bar first
 
 
 def stage_legend(fig, x_centre, y, icon_w=0.017, gap=0.022):   # icon_w covers the rounded box, so the text's colon clears it
