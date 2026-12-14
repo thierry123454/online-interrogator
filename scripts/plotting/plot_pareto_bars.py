@@ -200,6 +200,20 @@ def stage_legend(fig, x_centre, y, icon_w=0.017, gap=0.022):   # icon_w covers t
         x += icon_w + w + gap
 
 
+def stage_legend_axes(ax, x=0.97, y=0.95, dy=0.085, icon_w=0.07, pad=0.03):
+    """The stage legend as a vertical stack in the top-right corner of `ax` (axes fraction), right-aligned: icon, then
+    short name; text widths measured after a draw."""
+    colour = {k: c for k, _, c in STAGES}
+    ax.figure.canvas.draw()
+    rend = ax.figure.canvas.get_renderer()
+    for i, (key, name) in enumerate(LEGEND):
+        yy = y - i * dy
+        tx = ax.text(x, yy, name, ha="right", va="center", fontsize=9, color=INK_2, transform=ax.transAxes)
+        w = tx.get_window_extent(rend).width / ax.bbox.width
+        ax.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x - w - pad - icon_w / 2, yy), xycoords="axes fraction", frameon=True,
+                                     bboxprops=dict(facecolor=colour[key], edgecolor="none", boxstyle="round,pad=0.25"), box_alignment=(0.5, 0.5), pad=0))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=OUT)
@@ -222,14 +236,14 @@ def main():
     mtok_m = mean_sem([mtok[t] for t in tags if t in mtok])
 
     fig = plt.figure(figsize=(12.5, 5.6))
-    gs = fig.add_gridspec(1, 2, width_ratios=[3, 1.25], wspace=0.2, left=0.06, right=0.985, top=0.9, bottom=0.22)
+    gs = fig.add_gridspec(1, 2, width_ratios=[3, 1.25], wspace=0.2, left=0.06, right=0.985, top=0.9, bottom=0.14)
     ax1, ax2 = (fig.add_subplot(gs[0, i]) for i in range(2))
     panel_quality(ax1, tags, q)
     panel_stack(ax2, "Token usage", "Tokens (input + output) per 1000 calls", tok_parts, tok_tot[1], mtok_m[0], mtok_m[1],
                 lambda v: f"{v / 1e6:.1f}M", len(tags), mtok_m[2])
     ax2.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: "0" if v == 0 else f"{v / 1e6:g}M"))
     fig.patch.set_facecolor(SURFACE)
-    stage_legend(fig, ax2.get_position().x1 - 0.19, 0.075)      # ~0.35 wide: centred so it ends inside the right margin
+    stage_legend_axes(ax2)
     save(fig, REPO / a.out)
     for t in tags:
         s = stats[t]
