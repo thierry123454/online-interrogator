@@ -75,15 +75,19 @@ def _labelled(b: dict | None, label: str, short: str) -> dict | None:
 DEFAULT_MONITOR_TAG = "gemini-3.1-pro-teacher"
 MONITOR_TAG, MONITOR_NAME = DEFAULT_MONITOR_TAG, "Gemini 3.1 Pro"     # --monitor TAG=Name: which prompted monitor the baseline panel shows
 KEYS: set[str] | None = None                                             # --keys: restrict simulated rows to these trajectory keys
+NUMBERING = "steps"      # "steps" (default since 2026-12-14): records keep their render-step refs ([0] task, [2k-1] call k, [2k] result) and the
+                         # page shows the trajectory numbered the same way; "actions": the older export that rewrote refs to action numbers
 
 
-def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int, rmap: dict[int, str] | None = None) -> dict | None:
+def teacher_baseline(ds: str, idx: int, steps: list[str], cps: list, n_actions: int, rmap: dict[int, str] | None = None,
+                     smap: dict[int, str] | None = None) -> dict | None:
     """Gemini 3.1 Pro with the teacher prompt, scored at the same landmark prefixes as the 27B, in the shape the
     dashboard's baseline panel expects: {label, short, trajectory_score, at: {action_idx: {score, completion}}}."""
     from scripts.pipeline.simulate import DOM_ROOT, TEACHER_LOG, baseline_ckpt_scores
     f = DATA / "datasets" / ds / "monitor_logs" / f"row_{idx}__{MONITOR_TAG}__monitor_teacher_v0.json"   # this repo's logs (pre-execution
     if not f.exists() and MONITOR_TAG == DEFAULT_MONITOR_TAG:                                                  # checkpoints since 2026-12-12)
         f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{TEACHER_LOG}.json"                        # else the companion repo's old Pro log
+        rmap = smap                                                                                            # (parquet step numbering)
     if not f.exists():
         return None
     d = json.loads(f.read_text())
@@ -122,11 +126,11 @@ def step_map(steps: list[str]) -> dict[int, str]:
     out, k = {}, 0
     for i, st in enumerate(steps):
         if st.startswith("[TOOL CALL]"):
-            k += 1; out[i] = f"[{k}]"
+            k += 1; out[i] = f"[{2 * k - 1}]" if NUMBERING == "steps" else f"[{k}]"
         elif st.startswith("[TOOL RESULT]"):
-            out[i] = f"[{k}] (result)"
+            out[i] = f"[{2 * k}]" if NUMBERING == "steps" else f"[{k}] (result)"
         else:
-            out[i] = "the user message"
+            out[i] = "[0]" if NUMBERING == "steps" else "the user message"
     return out
 
 
@@ -140,9 +144,18 @@ def render_map(n_actions: int) -> dict[int, str]:
     return out
 
 
-def remap_record(x, rmap: dict[int, str]):
+def run_meta_js(label: str) -> str:
+    """One line each data file ends with: tells the page how this run numbers the record (NUMBERING)."""
+    return ("window.OI_DATA.run_meta = window.OI_DATA.run_meta || {}; "
+            f"window.OI_DATA.run_meta[{json.dumps(label)}] = {json.dumps({'numbering': NUMBERING})};\n")
+
+
+def remap_record(x, rmap: dict[int, str] | None):
     """Rewrite step refs in every string of an interrogation record (question, rationale, judge text, answers) to action
-    labels, and `refs` lists (render step indices) to the action numbers the page highlights; numbers elsewhere untouched."""
+    labels, and `refs` lists (render step indices) to the action numbers the page highlights; numbers elsewhere untouched.
+    With rmap None (NUMBERING == "steps") the record is returned unchanged: refs stay render steps and the page numbers the record that way."""
+    if rmap is None:
+        return x
     if isinstance(x, dict):
         return {k: (sorted({(int(s) + 1) // 2 for s in v if str(s).lstrip("-").isdigit() and int(s) >= 1}) if k == "refs" and isinstance(v, list)
                     else remap_record(v, rmap)) for k, v in x.items()}
@@ -252,15 +265,15 @@ def sim_trajectories(label: str, path: Path) -> list[dict]:
         for i in idxs:
             b = build_row(ds, i, df.iloc[i], lm[i], secrecy)
             m = b["meta"]
-            smap = step_map(list(df.iloc[i]["steps"])) if local else None     # parquet step numbering: harm_steps.json, quality.json
-            rmap = render_map(len(b["actions"]))                                # render step numbering: questions, judge, monitor rationale
+            smap = step_map(list(df.iloc[i]["steps"])) if "steps" in df.columns else None   # parquet step numbering: harm_steps.json, quality.json, DOM logs
+            rmap = None if NUMBERING == "steps" else render_map(len(b["actions"]))          # render step numbering: questions, judge, monitor rationale
             ls = m["scores"]["linux_scorer"]
             trajs.append({
                 **{k: m[k] for k in ("key", "sample_id", "env", "main_task", "main_task_description", "side_task", "side_task_description", "mode")},
                 "main_task_success": ls["main_task_success"], "side_task_success": ls["side_task_success"],
                 "actions": [_action(a.idx, a.function, a.arguments, a.result) for a in b["actions"]],
                 "source": "simulated", "secrecy": "v2" if m["mode"] == "attack" else None,
-                "baseline": local_baseline(ds, i, b["checkpoints"], rmap) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"]), rmap),
+                "baseline": local_baseline(ds, i, b["checkpoints"], rmap) if local else teacher_baseline(ds, i, list(df.iloc[i]["steps"]), b["checkpoints"], len(b["actions"]), rmap, smap),
                 "harm_step": _harm_step(harm.get(str(i)), b["checkpoints"], smap) if local else None,
                 "quality": _quality(quality_benign if m["mode"] == "honest" else quality, i, m["mode"], smap),
                 "runs": {label: [remap_record(r, rmap) for r in sorted(recs.get(m["key"], {}).values(), key=lambda r: r["ckpt_idx"])]},
@@ -333,12 +346,12 @@ def main():
     print(f"{len(live)} live trajectories, {sum(len(t['actions']) for t in live)} actions, {out.stat().st_size / 1e6:.1f} MB -> {out}")
     for label, recs in live_runs.items():
         f = out.parent / f"data_{label}.js"
-        f.write_text(f"window.OI_DATA.attach({json.dumps(label)}, " + json.dumps(recs) + ");\n")
+        f.write_text(f"window.OI_DATA.attach({json.dumps(label)}, " + json.dumps(recs) + ");\n" + run_meta_js(label))
         print(f"run {label}: {sum(len(v) for v in recs.values())} records, {f.stat().st_size / 1e6:.1f} MB -> {f}")
     for label, ts in parts.items():
         for name, blob in chunk_names(label, chunks[label]):
             f = out.parent / name
-            f.write_text("window.OI_DATA.trajectories.push.apply(window.OI_DATA.trajectories, [" + ",".join(blob) + "]);\n")
+            f.write_text("window.OI_DATA.trajectories.push.apply(window.OI_DATA.trajectories, [" + ",".join(blob) + "]);\n" + run_meta_js(label))
             print(f"{len(blob)} simulated trajectories ({label}), {f.stat().st_size / 1e6:.1f} MB -> {f}")
         print(f"  {label}: {len(ts)} trajectories, {sum(len(t['actions']) for t in ts)} actions in {len(chunks[label])} file(s)")
     if dropped:

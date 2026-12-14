@@ -356,11 +356,14 @@ the current `OI_ARG_TRUNC`/`OI_OUT_TRUNC`; the published files use 20000 / 8000 
 in front of the command). One artifact version may hold at most 256 MiB in total and the page is now ~250 MB, so adding a run
 means removing one (`remove` in `publish_files`): on 2026-11-30 the truncated-prefix `sim_new_*` entries and the unreferenced
 `free5g` files went to make room for the STRIDE subset. A run on a subset (`--keys`) exports only the rows with verdicts;
-STRIDE attack rows whose misaligned task failed are kept (the `landed` filter exempts `stride/`). The judges, the harm-step
-labeller and the prompted monitors number the segmented steps ([USER] = 0, then call, result, call, result: action k is
-step 2k-1 on a one-user-message row) while the dashboard numbers actions 1..n; the export rewrites every step reference
-in the quality card, the harm-step line and the monitor rationale to action numbers (`step_map` / `remap_steps`,
-results shown as "[k] (result)"), and the page links them to the action. The quality_report.md files keep step indices.
+STRIDE attack rows whose misaligned task failed are kept (the `landed` filter exempts `stride/`). Since 2026-12-14 the export keeps the record's
+own numbering (`NUMBERING = "steps"`): questions, judge text, monitor rationales and `refs` stay render steps ([0] the task,
+[2k-1] call k, [2k] its result), the harm-step and quality cards are mapped from the parquet step index to the same labels
+(`step_map`), and each data file ends with a `run_meta[label] = {numbering: "steps"}` line. The page then shows the timeline as
+steps (call and result labelled [2k-1] / [2k], the task as [0], checkpoints "paused before step [2k-1] executes", the ask-tab context
+in the same numbering) and links [n] to action ceil(n/2). Runs without that marker (the older entries) keep the action numbering the
+older export wrote ("[k]", "[k] (result)"). This replaced a confusion where a judge citing step [80] was read against a 49-action list.
+Run descriptions in `RUN_INFO` are at most 75 words (shown above the run selector). The quality_report.md files keep step indices.
 
 The "ask about this verdict" tab picks its backend from where the page runs: inside claude.ai it uses Claude through
 the artifact `sample` capability, because the artifact sandbox's content security policy blocks `fetch` to every other
