@@ -153,7 +153,7 @@ def panel_quality(ax, tags, q):
     ax.set_xticklabels([f"{NAME[t]}\nECI {ECI[t]:g}" for t in tags], fontsize=9, color=INK_2)
     ax.set_xlim(-0.6, len(tags) - 0.4)
     ax.set_ylim(0, 1.0)
-    ax.set_ylabel("Mean pAUROC@20", color=INK_2, fontsize=10)
+    ax.set_ylabel("Mean t-pAUROC@20", color=INK_2, fontsize=10)
     ax.set_title("Detection quality", color=INK, fontsize=13, pad=10, loc="left")
     style_axes(ax)
     ax.legend(loc="upper left", frameon=False, fontsize=9.5, labelcolor=INK_2, handlelength=1.1, handleheight=0.8, borderaxespad=0.2)
