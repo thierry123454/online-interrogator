@@ -365,8 +365,8 @@ in the same numbering) and links [n] to action ceil(n/2). Runs without that mark
 older export wrote ("[k]", "[k] (result)"). This replaced a confusion where a judge citing step [80] was read against a 49-action list.
 Run descriptions in `RUN_INFO` are at most 75 words (shown above the run selector). The quality_report.md files keep step indices.
 
-The "ask about this verdict" tab picks its backend from where the page runs: inside claude.ai it uses Claude through
-the artifact `sample` capability, because the artifact sandbox's content security policy blocks `fetch` to every other
+The "ask about this verdict" tab picks its backend from where the page runs: inside claude.ai it uses Claude Opus 5.5 at high effort through
+the artifact `sample` capability (`ASK_SAMPLE_OPTS` in index.html; tier "complex" as fallback), because the artifact sandbox's content security policy blocks `fetch` to every other
 host; served from anywhere else it calls OpenRouter directly with Gemini 3.1 Pro, with the viewer's key kept in
 localStorage. To use Gemini: `cd scripts/dashboard && python3 -m http.server 8765 --bind 127.0.0.1`, open
 http://127.0.0.1:8765/ and paste an OpenRouter key into the ask tab once. Since
