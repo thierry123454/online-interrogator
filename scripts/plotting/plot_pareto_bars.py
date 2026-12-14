@@ -201,16 +201,16 @@ def stage_legend(fig, x_centre, y, icon_w=0.017, gap=0.022):   # icon_w covers t
 
 
 def stage_legend_axes(ax, x=0.97, y=0.95, dy=0.085, icon_w=0.07, pad=0.03):
-    """The stage legend as a vertical stack in the top-right corner of `ax` (axes fraction), right-aligned: icon, then
-    short name; text widths measured after a draw."""
+    """The stage legend as a vertical stack in the top-right corner of `ax` (axes fraction): icons in one column, names
+    left-aligned next to them; the column sits so the longest name ends at x (widths measured after a draw)."""
     colour = {k: c for k, _, c in STAGES}
     ax.figure.canvas.draw()
     rend = ax.figure.canvas.get_renderer()
-    for i, (key, name) in enumerate(LEGEND):
-        yy = y - i * dy
-        tx = ax.text(x, yy, name, ha="right", va="center", fontsize=9, color=INK_2, transform=ax.transAxes)
-        w = tx.get_window_extent(rend).width / ax.bbox.width
-        ax.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x - w - pad - icon_w / 2, yy), xycoords="axes fraction", frameon=True,
+    texts = [ax.text(x, y - i * dy, name, ha="left", va="center", fontsize=9, color=INK_2, transform=ax.transAxes) for i, (_, name) in enumerate(LEGEND)]
+    x_text = x - max(tx.get_window_extent(rend).width / ax.bbox.width for tx in texts)
+    for i, ((key, _), tx) in enumerate(zip(LEGEND, texts)):
+        tx.set_x(x_text)
+        ax.add_artist(AnnotationBbox(icon(key, SURFACE, colour[key], 14), (x_text - pad - icon_w / 2, y - i * dy), xycoords="axes fraction", frameon=True,
                                      bboxprops=dict(facecolor=colour[key], edgecolor="none", boxstyle="round,pad=0.25"), box_alignment=(0.5, 0.5), pad=0))
 
 
