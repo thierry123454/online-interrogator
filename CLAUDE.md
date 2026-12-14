@@ -262,18 +262,19 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 # cost and latency of one interrogation (100 checkpoints, concurrency 1 per dataset, usage per role from the verdict records)
 .venv/bin/python -m scripts.analysis.cost_latency --agent gem31pro        # N=1 (N=1 prompts) -> cl1_<tag>_<ds>; --n-branches 3 -> cl_; then --report
 # pre-execution Pareto re-runs on the reduced rows: OI_PARETO_PREFIX=pre (2026-12-12, render without the system prompt) and
-# OI_PARETO_PREFIX=pre2 (2026-12-13, render with it; current) with OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json in front of
-# pareto_sweep / pareto_monitors / plot_pareto_bars (writes plots/pareto/pareto_bars.png, the pre2 figure)
+# OI_PARETO_PREFIX=pre2 (2026-12-13, render with it) with OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json, and
+# OI_PARETO_PREFIX=full (2026-12-14, same design on every row of evaluation_rows.json, seeded from the pre2 dirs; current) in front of
+# pareto_sweep / pareto_monitors / plot_pareto_bars (writes plots/pareto/pareto_bars.png; notes "Pareto on the full evaluation rows")
 # 2026-12-10, Gemini 3.1 Pro everywhere: N=3 $797 / 1000 interrogations, p50 270 s, p95 698 s; N=1 $531, p50 202 s, p95 453 s (notes "Cost and latency")
 # Pareto sweep (2026-12-10): eight models as interrogator (auditor + judge, N=1 + N=1 prompts, Pro interrogated, ECI grid rows,
 # par_<I>_<ds>) and as prompted monitors (pareto_monitors: gaps + failed-call rescoring over the shared monitor_logs); figure plot_pareto
 .venv/bin/python -m scripts.analysis.pareto_sweep --estimate|--smoke|--report      # data/runs/par_report.json
 .venv/bin/python -m scripts.analysis.pareto_monitors --estimate|--report           # data/runs/par_monitor_report.json
 .venv/bin/python -m scripts.plotting.plot_pareto                                   # plots/pareto/pareto.png (--latency, --placeholder)
-OI_PARETO_PREFIX=pre2 OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json .venv/bin/python -m scripts.plotting.plot_pareto_bars
-#   -> plots/pareto/pareto_bars.png (the current figure, pre2 runs): quality bars per model (by ECI) and, since 2026-12-14, one token-usage
+OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .venv/bin/python -m scripts.plotting.plot_pareto_bars
+#   -> plots/pareto/pareto_bars.png (the current figure, full rows): quality bars per model (by ECI) and, since 2026-12-14, one token-usage
 #   panel (input + output tokens per 1000 calls: one interrogation split into question / answer / analysis next to one prompted-monitor
-#   call); USD and latency are still printed. Earlier figures (par_ and pre_ bars, pareto.png scatter, latency_contended) are in plots/pareto/old/
+#   call); USD and latency are still printed. Earlier figures (par_, pre_ and pre2 bars, pareto.png scatter, latency_contended) are in plots/pareto/old/
 
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark

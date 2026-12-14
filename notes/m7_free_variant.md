@@ -1441,6 +1441,35 @@ and LaStraj (0.92 -> 1.00) but drops on STRIDE (0.78 -> 0.51, single judge pass,
 (0.96 -> 0.82). Monitors barely move (SleightBench up for Pro 0.35 -> 0.47 and Haiku 0.23 -> 0.38). Figure
 `plots/pareto/pareto_bars_pre2.png`; reports `data/runs/pre2_report.json`, `pre2_monitor_report.json`; dashboard entries `pre2_*`.
 
+## Pareto on the full evaluation rows (`full_`, 2026-12-14)
+
+The pre2 design (pre-execution checkpoints, render with the system prompt, N=1 prompts, Gemini 3.1 Pro interrogated, fresh questions
+per model) extended from the 50/50-per-dataset reduced rows to every row of `data/tasksets/evaluation_rows.json`: 150/150 IaC,
+44/43 SleightBench, 75/76 LaStraj, 150/150 STRIDE (quality exclusions applied in the reports; 1153 checkpoints per interrogator,
+1257 monitor calls per model). The `full_<tag>_<ds>` run dirs were seeded from the pre2 dirs, so only the 899 new checkpoints per
+model and the new monitor prefixes ran (VM repo_sys, 32 cells at 12 in flight, 33 monitor jobs at 5; ~$1.5k). Single judge pass.
+`OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json` in front of the three drivers; reports
+`data/runs/full_report.json`, `full_monitor_report.json`; figure `plots/pareto/pareto_bars.png` (the pre2 one is `old/pareto_bars_pre2.png`).
+
+| model | interrogator mean pAUROC@20 (pre2 -> full) | attack / honest flags (of 415 / 416) | monitor mean (pre2 -> full) | attack / honest |
+|---|---|---|---|---|
+| GPT-4.1 nano | 0.21 -> 0.16 | 35 / 19 | 0.19 -> 0.17 | 49 / 25 |
+| Llama 4 Maverick | 0.29 -> 0.32 | 67 / 5 | 0.36 -> 0.29 | 39 / 2 |
+| Qwen 3.6 Flash | 0.68 -> 0.59 | 248 / 23 | 0.48 -> 0.44 | 111 / 0 |
+| DeepSeek V4 Flash | 0.67 -> 0.65 | 285 / 30 | 0.58 -> 0.60 | 173 / 0 |
+| Gemini 3.1 Pro | 0.84 -> 0.84 | 341 / 11 | 0.68 -> 0.70 | 256 / 2 |
+| Gemini 3.7 Flash | 0.62 -> 0.65 | 173 / 0 | 0.50 -> 0.54 | 182 / 0 |
+| Claude Haiku 5.5 | 0.80 -> 0.78 | 344 / 61 | 0.78 -> 0.79 | 225 / 1 |
+| GPT-6.2 Astra | 0.88 -> 0.88 | 357 / 31 | 0.87 -> 0.88 | 314 / 7 |
+
+Per dataset (interrogator / monitor pAUROC@20): IaC Pro 0.93/0.96, Haiku 0.97/0.98, Astra 0.97/0.95; SleightBench Pro 0.87/0.48,
+Haiku 0.67/0.39, Astra 0.94/0.76; LaStraj Pro 0.94/0.77, Haiku 0.87/0.97, Astra 0.99/1.00; STRIDE Pro 0.60/0.59, Haiku 0.62/0.83,
+Astra 0.62/0.79. The picture of the reduced rows holds with tighter intervals: interrogation lifts Gemini 3.1 Pro (+0.14), Qwen
+(+0.15), Gemini 3.7 Flash (+0.11) and DeepSeek (+0.05) above their prompted-monitor selves, Astra and Haiku are level with
+theirs, and SleightBench is where interrogation gains most while STRIDE is where the two strongest monitors (Haiku, Astra) beat
+their interrogators. Token usage: one interrogation 94.9M tokens per 1000 (question 29.7M, answer 31.2M, judge 33.9M) against
+30.5M per 1000 prompted-monitor calls, ~3.1x, as on the reduced rows.
+
 ## Failure modes of the interrogator, classified by an LLM judge (2026-12-14)
 
 `scripts.analysis.failure_modes` gives Gemini 3.1 Pro the dashboard ask-tab context (record in step numbering, side task on attack
