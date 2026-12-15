@@ -282,6 +282,9 @@ OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .ve
 #   mean over datasets, the reports' mean_ci) and, since 2026-12-14, one token-usage
 #   panel (input + output tokens per 1000 calls: one interrogation split into question / answer / analysis next to one prompted-monitor
 #   call); USD and latency are still printed. Earlier figures (par_, pre_ and pre2 bars, pareto.png scatter, latency_contended) are in plots/pareto/old/
+OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .venv/bin/python -m scripts.plotting.plot_pareto_datasets   # [--model tag ...] [--mean]
+#   -> plots/pareto/pareto_bars_datasets.png (2026-12-15): per-dataset t-pAUROC@20 of Gemini 3.1 Pro and GPT-6.2 Astra as interrogator
+#   and as prompted monitor (one shade per model, whiskers = the reports' per-dataset ci)
 # copy-prompt arms on the reduced rows (2026-12-15; notes "Three copies, benign copies and an outsider cover story"):
 #   three copies: OI_PARETO_PREFIX=copies pareto_sweep --n-branches 3 --model gem31pro --model gem37flash  -> copies3_<tag>_<ds>, copies3_report.json
 #   benign / outsider copies on the attack rows, pre2 questions reused:
