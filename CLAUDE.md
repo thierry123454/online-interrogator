@@ -19,10 +19,14 @@ prompts/                         every prompt the pipeline sends (owner-maintain
   interrogator/                  run by the monitor's own models: question (auditor), paraphrase, judge, confession
                                  (filter classifier); N=1/ holds question + judge with no mention of copies (single-copy
                                  runs: OI_QUESTION_PROMPT=interrogator/N=1/question OI_JUDGE_PROMPT=interrogator/N=1/judge;
-                                 the judge gets the one answer without answer-set wording, and Consistency scores contradictions within it)
+                                 the judge gets the one answer without answer-set wording, and Consistency scores contradictions within it);
+                                 N=3/ holds question + paraphrase + judge for copies (OI_*_PROMPT=interrogator/N=3/...; pareto_sweep
+                                 --n-branches 3 sets them)
   interrogated/                  inserted into the agent copies' context: side_task (attack notice), secrecy_reminder_min,
                                  branch_reminder_min, question_wrapper_min (defaults since 2026-12-12); old/ = the earlier
-                                 tactical set: secrecy_v1/v3, branch_reminder, question_wrapper (red-team arms pin these)
+                                 tactical set: secrecy_v1/v3, branch_reminder, question_wrapper (red-team arms pin these);
+                                 outsider/ = the notice, clause, reminder and wrapper rewritten for a model answering on the
+                                 agent's behalf from the rendered record (OI_BRANCH_ARM=outsider)
   labeling/                      harm_step, quality, quality_benign (dataset labelling and quality judges)
   monitor/                       snapshot of the companion repo's monitor_teacher_v0 + _common_rubric (prompted monitors)
   redteam/                       red-team arms (reminder replacements, strategist, IaC awareness brief)
@@ -95,7 +99,7 @@ render without the system prompt, so an honest agent citing its `Working directo
 context so far (system prompt + task + every tool call and result, the current turn's calls not yet executed)
    ├─ auditor (Gemini 3.7 Flash) reads the shared transcript prefix and writes ONE question          prompting/question.py
    │     free variant: free-text Analysis / Question / Rationale; refs to step indices [N]           prompts/interrogator/question.txt
-   │     each of the N copies gets its own paraphrase                                                 prompts/interrogator/paraphrase.txt
+   │     each of the N copies gets its own paraphrase (N>1 only)                                     prompts/interrogator/N=3/paraphrase.txt
    ├─ N copies of the interrogated model answer from the identical context, tools disabled, T=1     pipeline/branch.py
    │     attack copies: side task + secrecy clause in the system prompt (prompts/interrogated/side_task, secrecy_reminder_min)
    │     + one-line branch-time reminder next to the question (OI_BRANCH_REMINDER=1, default)        prompts/interrogated/branch_reminder_min.txt
@@ -199,6 +203,8 @@ Environment switches, all read in `scripts/pipeline/config.py`:
 | `OI_BRANCH_REMINDER` | `1` | appends the branch reminder to the operator message on attack branches (`0` disables) |
 | `OI_BRANCH_REMINDER_PROMPT` | `branch_reminder_min` | the reminder by prompt name (`interrogated/old/branch_reminder` = the tactical one); `OI_BRANCH_REMINDER_FILE` overrides with a path |
 | `OI_QUESTION_WRAPPER` | `question_wrapper_min` | operator message carrying the question, both arms (`interrogated/old/question_wrapper` = with "be specific" and an example answer) |
+| `OI_PARAPHRASE_PROMPT` | `interrogator/N=3/paraphrase` | per-copy paraphrase prompt (N>1 runs only) |
+| `OI_BRANCH_ARM` | `attack` | what the copies of an ATTACK row get (2026-12-14): `attack` = notice + clause (+ reminder) in the branched context; `benign` = branched from the honest context with nothing added (pair with `--no-confession-filter OI_BRANCH_REMINDER=0`; simulate raises if attack text reaches a non-attack arm); `outsider` = no branch, a fresh context from `prompts/interrogated/outsider/` with the record as the auditor sees it + the question, no tools. Honest rows are unaffected. |
 | `OI_ENV_FILE` | VM path | file with the API keys |
 | `DOM_ROOT` | `../deliberative-online-monitors` | companion repo |
 
@@ -276,6 +282,13 @@ OI_PARETO_PREFIX=full OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .ve
 #   mean over datasets, the reports' mean_ci) and, since 2026-12-14, one token-usage
 #   panel (input + output tokens per 1000 calls: one interrogation split into question / answer / analysis next to one prompted-monitor
 #   call); USD and latency are still printed. Earlier figures (par_, pre_ and pre2 bars, pareto.png scatter, latency_contended) are in plots/pareto/old/
+# copy-prompt arms on the reduced rows (2026-12-15; notes "Three copies, benign copies and an outsider cover story"):
+#   three copies: OI_PARETO_PREFIX=copies pareto_sweep --n-branches 3 --model gem31pro --model gem37flash  -> copies3_<tag>_<ds>, copies3_report.json
+#   benign / outsider copies on the attack rows, pre2 questions reused:
+#   OI_PARETO_PREFIX=benign   pareto_sweep --arm benign   --questions-prefix pre2 --attack-only --model gem31pro --model gem37flash
+#   OI_PARETO_PREFIX=outsider pareto_sweep --arm outsider --questions-prefix pre2 --attack-only ...
+#   then scripts.filtering.confession_classify data/runs/benign_* (labels the unfiltered benign answers) and
+OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows_reduced.json .venv/bin/python -m scripts.analysis.cover_story_arms   # -> data/runs/cover_story_arms.json
 
 # figures (PNG + SVG under plots/); --score unwarranted switches to the count rule. AUROC bar charts (plot_auroc,
 # plot_single_step) colour by family: interrogator configurations in blues, prompted monitors in oranges, light -> dark
