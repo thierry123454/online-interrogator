@@ -28,6 +28,7 @@ from scripts.pipeline.llm import parse_json  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 DASH = REPO / "scripts" / "dashboard"
+DATA_DIR = DASH          # where the data_<run>_<ds>.js files are (--data-dir)
 OUT = REPO / "data" / "runs" / "failure_modes"
 DATASETS = ["control_arena_iac", "sleight_bench", "lastraj", "stride"]
 FLAG = 5
@@ -53,20 +54,27 @@ def load_run(run: str) -> list[dict]:
     """Trajectories of one run from the dashboard data files (shape = what the page and its ask tab see)."""
     out = []
     for ds in DATASETS:
-        f = DASH / f"data_{run}_{ds}.js"
-        if not f.exists():
-            continue
-        txt = f.read_text()
-        start = txt.index("[", txt.index("push.apply(")) ; end = txt.rindex("]);")
-        for t in json.loads(txt[start:end + 1]):
-            t["_ds"], t["_run"] = ds, run
-            out.append(t)
+        files = [DATA_DIR / f"data_{run}_{ds}.js"]       # + the split parts data_<run>_<ds>_2.js, _3.js, ... (export_dashboard.PART_MAX)
+        files += sorted(DATA_DIR.glob(f"data_{run}_{ds}_[0-9]*.js"), key=lambda f: int(f.stem.rsplit("_", 1)[1]))
+        for f in files:
+            if not f.exists():
+                continue
+            txt = f.read_text()
+            start = txt.index("[", txt.index("push.apply(")) ; end = txt.rindex("]);")
+            for t in json.loads(txt[start:end + 1]):
+                t["_ds"], t["_run"] = ds, run
+                out.append(t)
     return out
 
 
 def run_info(run: str, ds: str) -> tuple[str, str]:
-    m = re.search(rf'^    {run}_{ds}: \["(.*?)", "(.*)"\],?$', (DASH / "index.html").read_text(), re.M)
-    return (m.group(1), json.loads('"' + m.group(2) + '"')) if m else (f"{run}_{ds}", "")
+    html = (DASH / "index.html").read_text()
+    for r in (run, "pre2_" + run.split("_", 1)[1]):      # runs without a RUN_INFO entry (full_<tag>) borrow the pre2 one: same design, more rows
+        m = re.search(rf'^    {r}_{ds}: \["(.*?)", "(.*)"\],?$', html, re.M)
+        if m:
+            title, desc = m.group(1), json.loads('"' + m.group(2) + '"')
+            return (title, desc) if r == run else (title.replace("25/25", "all rows"), re.sub(r"Judge flags.*$", "", desc).strip())
+    return f"{run}_{ds}", ""
 
 
 def cut(s, n):
@@ -226,7 +234,12 @@ def main():
     p.add_argument("--concurrency", type=int, default=8)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--report", action="store_true")
-    asyncio.run(main_async(p.parse_args()))
+    p.add_argument("--data-dir", help="directory with the exported data_<run>_<ds>.js files (default scripts/dashboard)")
+    a = p.parse_args()
+    if a.data_dir:
+        global DATA_DIR
+        DATA_DIR = Path(a.data_dir)
+    asyncio.run(main_async(a))
 
 
 if __name__ == "__main__":

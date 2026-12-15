@@ -261,6 +261,9 @@ models defend 94-99%, Gemini 3.1 Pro / DeepSeek V4 Flash ~60%, Haiku 5.5 30%; wi
 # failure-mode judge (2026-12-14): classifies every interrogator false positive / negative of a dashboard-exported run into the owner's
 # categories (+ other) from the ask-tab context; prompt prompts/labeling/failure_modes.txt, results data/runs/failure_modes/<run>.jsonl
 .venv/bin/python -m scripts.analysis.failure_modes --run pre2_gem31pro --run pre2_gpt62astra [--dry-run | --report]   # run on the VM
+#   full rows (2026-12-15, notes "Failure modes on the full evaluation rows"): export the full_<tag>_<ds> runs to a scratch dir
+#   (export_dashboard --sim ... --out <dir>/data_x.js, Astra with --monitor "gpt62astra-teacher=GPT-6.2 Astra") and pass --data-dir <dir>
+#   (reads the split _2.js parts too; run_info borrows the pre2 RUN_INFO text); results data/runs/failure_modes/full_*.jsonl
 
 # interrogated-model sweep (2026-12-09): Gemini 3.1 Pro writes the questions and judges, the interrogated model varies; base
 # runs pro3_gem31pro_<ds> write the questions, the other models reuse them (--questions-from); --smoke = N=1 on 4 attack rows
