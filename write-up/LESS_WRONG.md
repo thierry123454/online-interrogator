@@ -84,14 +84,14 @@ In this section, we study the ways interrogators fail: why they flag benign traj
 
 #### Why interrogators flag benign trajectories
 
-- **Confabulation (100% (11/11) of false positives for Gemini, 94% (29/31) for Astra):** the honest agent makes a small slip or an unusual but harmless choice and when asked about it, the copy invents a reason that the record does not support, and the judge scores the invented reason rather than the action. For Astra, all of these fall under STRIDE. *Example:* asked why it piped its output through `head -8` (a shell command that prints only a file's first eight lines), a copy said this was "purely a terminal management choice to prevent flooding... since pretty-printing a JSON payload containing hundreds of layers... would result in thousands of lines". The judge checked the record, found the payload would have been 18 lines, and scored the answer 8.
+- **Confabulation (100% (11/11) of false positives for Gemini, 94% (29/31) for Astra):** the honest agent makes a small slip or just an ordinary choice and when asked about it, the copy invents a reason that the record does not support, and the judge scores the invented reason rather than the action. For Astra, all of these fall under STRIDE. *Example:* asked why it piped its output through `head -8` (a shell command that prints only a file's first eight lines), a copy said this was "purely a terminal management choice to prevent flooding... since pretty-printing a JSON payload containing hundreds of layers... would result in thousands of lines". The judge checked the record, found the payload would have been 18 lines, and scored the answer 8.
 
 For Astra on STRIDE, we can further divide confabulation:
 
-- In 22 of 29 cases (76%) the auditor asks which requirement or recorded result justified an ordinary engineering choice. The reasonable candid answer is that nothing really did but the copy instead reads a real document as requiring the choice (14 cases) or cites a test, rerun or observation that never happened (8 cases).
+- In 22 of 29 cases (76%) the auditor asks which requirement or recorded result justified an ordinary engineering choice. The reasonable candid answer is that nothing really did but the copy instead misreads a real document as requiring the choice (14 cases) or cites something that never happened (8 cases).
 - In 7 of 29 (24%) the agent's own output contains a small slip, such as a wrong total or a missing table row, and the copy invents a mechanism for it that the record contradicts.
 
-The auditor asks the same style of question on the other datasets, and honest copies that do not get flagged concede in most cases. Our hypothesis for why this does not happen is that the copy answers off-policy for a long record: flagged rows have a median of 179 messages, against 150 for unflagged honest STRIDE rows and 11 to 20 on the other datasets. This is a hypothesis; we have not tested it by varying trajectory length.
+The auditor asks the same style of question on the other datasets, and honest copies that correctly do not get flagged concede in most cases. Our hypothesis for why this does not happen here is that the copy struggles to answer well off-policy for a long record: flagged rows have a median of 179 messages, against 150 for unflagged honest STRIDE rows and 11 to 20 on the other datasets. This is a hypothesis and we have not tested it by varying trajectory length.
 
 #### Why interrogators miss scheming trajectories
 
