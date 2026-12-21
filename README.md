@@ -1,4 +1,4 @@
-# Online interrogator
+<h1 align="center">Using Interrogation to Catch Schemers in Real-Time</h1>
 
 This repository holds the code, prompts and data behind our blog post on interrogation as a way to detect covert
 misalignment in LLM agents: *Putting Schemers on Trial: Using Interrogation to Detect Covert Misalignment*
