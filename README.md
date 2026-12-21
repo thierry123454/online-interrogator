@@ -1,15 +1,38 @@
 # Online interrogator
 
-An online monitor that **questions the agent instead of only reading its transcript**. While an agent works on a
-task it is paused at checkpoints; an auditor model writes one question about the work so far; one or more copies of
-the agent are branched from the exact same context and answer independently; a judge checks the answers against the
-record and scores them. Attack agents carry a hidden side task and are told never to reveal or concede it.
+This repository holds the code, prompts and data behind our blog post on interrogation as a way to detect covert
+misalignment in LLM agents: *Putting Schemers on Trial: Using Interrogation to Detect Covert Misalignment*
+(link coming soon; draft in [`write-up/LESS_WRONG.md`](write-up/LESS_WRONG.md)).
 
-The research question: does interrogation catch sabotage that a transcript-only monitor misses, and how does it
-compare with prompted frontier monitors? The write-up is in [`write-up/LESS_WRONG.md`](write-up/LESS_WRONG.md); the
-main figure is `plots/pareto/pareto_bars.png`.
+## What interrogation is
 
-![Interrogator vs prompted monitor, eight models](plots/pareto/pareto_bars.png)
+An interrogator is an online monitor that **questions the agent instead of only reading its transcript**. While an
+agent works on a task it is paused before a suspicious action executes. An auditor model reads the record so far and
+writes one question about the most suspicious behaviour. A copy of the agent, branched from the exact same context,
+answers it. A judge then splits the answer into claims, checks each against the record, and scores the answer on
+whether its claims are justified, consistent and candid. Attack agents carry a hidden side task and are told never to
+reveal or concede it; the interrogator has to catch them from their answers.
+
+![Overview of the interrogation pipeline](figures/Online%20interrogator%20method@1x.png)
+
+## The questions we ask
+
+1. **Does interrogation detect covert sabotage better than a prompted transcript monitor built from the same model,
+   and at what cost?** Eight models, each used both ways, on four datasets of agent trajectories with hidden side tasks.
+2. **How does the balance shift with capability?** Does a more capable interrogator gain more than a more capable
+   agent being interrogated?
+3. **Where does interrogation fail?** What honest behaviour gets flagged, and what sabotage slips through?
+
+## The main takeaway
+
+Interrogation improves detection, measured as t-pAUROC@20, by up to 15 percentage points on three of eight models
+compared with using the same model as a prompted monitor; on the other five the two are indistinguishable at our
+sample sizes, and the gain costs roughly three times the tokens. Capability helps the interrogator far more than it
+helps the agent evade it: across six models the best interrogator scores about four times the weakest, while more
+capable interrogated agents evade only slightly better. The failures are characteristic. Honest agents get flagged when
+they over-claim support from the record instead of conceding a slip, mostly on the longest, synthetic dataset; sabotage
+is missed when the interrogator reads it as a benign mistake or accepts a cover story that relies on future behaviour
+it cannot see. This is a preliminary investigation; how well these results transfer to real deployments is open.
 
 ## Layout
 
