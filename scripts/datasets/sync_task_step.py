@@ -11,6 +11,7 @@ stored messages (the agent's real context) are untouched. A backup of the parque
 import argparse
 import json
 import shutil
+from pathlib import Path
 
 import pandas as pd
 
@@ -25,8 +26,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dataset", required=True)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--path", type=Path, help="parquet to rewrite (default data/datasets/<ds>/<ds>_segmented.parquet)")
     a = p.parse_args()
-    path = dataset_parquet(a.dataset)
+    path = a.path or dataset_parquet(a.dataset)
     df = pd.read_parquet(path)
     changed = 0
     steps_col, tr_col = [], []

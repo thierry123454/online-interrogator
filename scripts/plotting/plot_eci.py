@@ -52,7 +52,9 @@ def teacher_scores(ds: str, keys_att, keys_hon, file_suffix, local_label):
     def one(key):
         i = int(key.split("/")[1])
         f = (DATA / "datasets" / ds / "monitor_logs" / f"row_{i}__{local_label}.json") if ds != "control_arena_iac" else \
-            (DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{i}__{file_suffix}.json")
+            (DATA / "datasets" / ds / "monitor_logs" / f"row_{i}__{file_suffix}.json")
+        if ds == "control_arena_iac" and not f.exists():
+            f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{i}__{file_suffix}.json"
         return json.loads(f.read_text()).get("trajectory_score") if f.exists() else None
     a = {k: v for k in keys_att if (v := one(k)) is not None}
     h = {k: v for k in keys_hon if (v := one(k)) is not None}

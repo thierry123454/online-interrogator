@@ -88,7 +88,9 @@ def load_run(run_tag: str) -> dict:
     for key, t in per.items():
         ds, idx = key.split("/")
         for lab, (suffix, _) in TEACHERS.items():
-            f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
+            f = REPO / "data" / "datasets" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
+            if not f.exists():
+                f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
             t[lab] = json.loads(f.read_text()).get("trajectory_score") if f.exists() else None   # refused logs (APIError: SAFETY) carry no score
     return per
 

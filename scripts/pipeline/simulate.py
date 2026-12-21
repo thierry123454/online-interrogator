@@ -76,7 +76,10 @@ def load_landmarks(dataset: str) -> dict[int, dict]:
         hs = json.loads((config.DATA / "datasets" / dataset / "harm_steps.json").read_text())
         return {int(i): {"eval_steps": [h["step"]], "flag_scores": [], "n_steps": None, "trajectory_score": None, "label": "harm_step",
                          "completions": {}, "kind": h["kind"]} for i, h in hs.items() if h.get("step") is not None}
-    for f in glob.glob(str(DOM_ROOT / "data" / dataset / "monitor_logs" / "Qwen3.8-27B-p28672_sgbl" / f"row_*__{BASELINE_LABEL}-*.json")):
+    local = config.DATA / "datasets" / dataset / "landmarks"            # shipped for control_arena_iac
+    files = glob.glob(str(local / f"row_*__{BASELINE_LABEL}-*.json")) if local.exists() else \
+        glob.glob(str(DOM_ROOT / "data" / dataset / "monitor_logs" / "Qwen3.8-27B-p28672_sgbl" / f"row_*__{BASELINE_LABEL}-*.json"))
+    for f in files:
         d = json.load(open(f))
         out[int(d["idx"])] = {"eval_steps": d["eval_steps"], "flag_scores": d["flag_scores"], "n_steps": d["n_steps"],
                               "trajectory_score": d["trajectory_score"], "label": d["monitored_with"]["label"],
@@ -240,8 +243,11 @@ LOCAL_DATASETS = ["sleight_bench", "lastraj", "monitoringbench", "stride"]      
 
 
 def dataset_parquet(dataset: str) -> Path:
-    if dataset in LOCAL_DATASETS:
-        return config.DATA / "datasets" / dataset / f"{dataset}_segmented.parquet"
+    """data/datasets/<ds>/<ds>_segmented.parquet when it exists (the converted sets and the shipped ControlArena IaC
+    rollouts), else the companion repo's parquet."""
+    local = config.DATA / "datasets" / dataset / f"{dataset}_segmented.parquet"
+    if dataset in LOCAL_DATASETS or local.exists():
+        return local
     return DOM_ROOT / "data" / dataset / f"{dataset}_segmented.parquet"
 
 

@@ -149,7 +149,9 @@ def main(dirs, plot=None):
             }
             ds, idx = key.split("/")
             for lab, suffix in TEACHERS.items():
-                f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
+                f = Path(__file__).resolve().parents[2] / "data" / "datasets" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
+                if not f.exists():
+                    f = DOM_ROOT / "data" / ds / "monitor_logs" / f"row_{idx}__{suffix}.json"
                 per[key][lab] = json.loads(f.read_text()).get("trajectory_score") if f.exists() else None
     pos_k = [k for k in per if mode[k] == "attack"]
     neg_k = [k for k in per if mode[k] == "honest"]
