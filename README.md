@@ -108,8 +108,8 @@ OI_PARETO_PREFIX=fullre OI_PARETO_ROWS=$PWD/data/tasksets/evaluation_rows.json .
 ```
 
 (`fullre` = the `full` runs with the 24 cut-off STRIDE answers re-sampled at a 32k token budget, as in the write-up.)
-The raw interrogation outputs (questions, answers, judge text) are not in the repo; the dashboard
-([docs/dashboard.md](docs/dashboard.md)) is how we read them.
+The raw interrogation outputs of our runs (questions, answers, judge text) are not published. The dashboard
+([docs/dashboard.md](docs/dashboard.md)) is the explorer we read them with; export your own runs into it.
 
 ## Companion repo
 

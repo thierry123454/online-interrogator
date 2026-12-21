@@ -14,18 +14,19 @@ OI_ARG_TRUNC=20000 OI_OUT_TRUNC=8000 .venv/bin/python -m scripts.dashboard.expor
 cd scripts/dashboard && python3 -m http.server 8765 --bind 127.0.0.1      # open http://127.0.0.1:8765/
 ```
 
-Add a `RUN_INFO` entry per label in `index.html` (title and a description of at most 75 words). Pass every run that
-should stay in the dashboard: `data.js` is rewritten with only the runs given. A file above 19 MB is split into
-`data_<label>_2.js`, ... The baseline panel shows one prompted monitor per export (`--monitor TAG=Name`, default
-`gemini-3.1-pro-teacher=Gemini 3.1 Pro`). Since the auditor, judge and monitors share one render, questions, judge
-text and monitor rationales refer to render steps ([0] the task, [2k-1] call k, [2k] its result); the page shows the
-timeline in that numbering and links [n] to action ceil(n/2).
+Every run label gets a selector entry by itself; an optional `RUN_INFO` entry in `index.html` adds a title and a
+description of at most 75 words. Pass every run that should be in the dashboard: `data.js` is rewritten with only the
+runs given. A file above 19 MB is split into `data_<label>_2.js`, ... The baseline panel shows one prompted monitor per
+export (`--monitor TAG=Name`, default `gemini-3.1-pro-teacher=Gemini 3.1 Pro`) when that monitor's logs exist under
+`data/datasets/<ds>/monitor_logs/`. Since the auditor, judge and monitors share one render, questions, judge text and
+monitor rationales refer to render steps ([0] the task, [2k-1] call k, [2k] its result); the page shows the timeline in
+that numbering and links [n] to action ceil(n/2).
 
 The ask tab calls OpenRouter with Gemini 3.1 Pro using a key the viewer pastes once (kept in the browser's
-localStorage); when the page runs inside claude.ai it uses the artifact `sample` capability instead. The owner's hosted
-copy of the dashboard with the write-up's runs is a claude.ai artifact
-(https://claude.ai/artifact/1E8Kfrf1PGwxnmxV3J1i6U); it is published with `publish_files`, one artifact version holds at
-most 256 MiB.
+localStorage); when the page runs inside claude.ai it uses the artifact `sample` capability instead.
+
+The exports of the write-up's own runs (questions, answers and judge rationales) are not published; the repo ships
+the report JSONs behind the figures instead (`docs/analysis.md`).
 
 `scripts/dashboard/redteam.html` + `export_redteam.py` is the same explorer for the red-team arms;
 `redteam_notes.json` holds hand-written notes per trajectory.
