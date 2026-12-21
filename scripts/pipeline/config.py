@@ -31,7 +31,7 @@ DATA = REPO / "data"                # runs, eval logs, baselines, rows, tasksets
 RUNS = DATA / "runs"                # one dir per interrogator run: <tag>_<dataset>
 PLOTS = REPO / "plots"
 DOM_ROOT = Path(os.environ.get("DOM_ROOT", REPO.parent / "deliberative-online-monitors"))   # companion repo: parquets, monitor logs
-ENV_FILE = Path(os.environ.get("OI_ENV_FILE", "/root/linuxarena-paper/.env"))
+ENV_FILE = Path(os.environ.get("OI_ENV_FILE", REPO / ".env"))   # KEY=VALUE lines exported by load_env(); see .env.example
 
 # $/M tokens (input, cache_read, output). Approximate; used only for the cost estimate.
 PRICES = {
