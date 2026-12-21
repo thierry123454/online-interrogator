@@ -1,3 +1,8 @@
+> **Historical document.** This is the original design plan (October 2026). The live LinuxArena mode it describes
+> was replaced by the simulated mode on stored rollouts; paths such as `scripts/deploy.sh`, `vm/sitecustomize.py`
+> and `results/` refer to the layout of that time (now `scripts/legacy/live/` and `data/runs/`). For the current
+> pipeline see `README.md` and `docs/`.
+
 # Online Interrogator: Implementation Plan
 
 *v2, 2026-10-16. Updated after review: LinuxArena, free-form questions, N = 3, no prompted-monitor baseline.*
