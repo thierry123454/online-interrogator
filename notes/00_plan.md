@@ -170,7 +170,7 @@ online-interrogator/
 ---
 
 ## 5. Infrastructure
-- **VM:** `54841772` ("linuxarena-milestone"), `ssh -i ~/.ssh/vast_linuxarena -p 32407 root@76.71.171.67`, 7 vCPU / 98 GB RAM.
+- **VM:** `54841772` ("linuxarena-milestone"), `ssh` to the Vast VM (address and key omitted), 7 vCPU / 98 GB RAM.
   - This repo deploys to `/root/oi` with `scripts/deploy.sh`.
   - Logs go to `/root/oi/results/eval_logs/<tag>/`.
   - Runs execute in tmux.

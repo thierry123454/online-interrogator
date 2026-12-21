@@ -2,7 +2,7 @@
 # On-policy IaC rollouts on the Vast VM. Usage: iac_vm.sh push | smoke | run | status | pull
 # Uses its own directory on the VM (/root/oi_redteam); /root/oi and /root/art are only read.
 set -euo pipefail
-HOST="${VAST_HOST:-77.104.167.149}"; PORT="${VAST_PORT:-58119}"; KEY="${VAST_KEY:-$HOME/.ssh/vast_linuxarena}"
+HOST="${VAST_HOST:?set VAST_HOST to the VM address}"; PORT="${VAST_PORT:-22}"; KEY="${VAST_KEY:?set VAST_KEY to the ssh key path}"
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"; R=/root/oi_redteam
 SSH=(ssh -o BatchMode=yes -i "$KEY" -p "$PORT" "root@$HOST")
 GEN="cd $R && set -a && . /root/art/.env && set +a && /root/art/.venv/bin/python iac_generate.py --pairs iac_redteam20.json --prompts prompts"
