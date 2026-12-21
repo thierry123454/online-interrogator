@@ -1,7 +1,7 @@
 """Refusal / context-length smoke test for the ECI grid: every candidate model in both roles, on all four datasets.
 
-  .venv/bin/python -m scripts.analysis.eci_smoke [--model haiku55 ...] [--role agent|interrogator] [--estimate] [--max-procs 10]
-  .venv/bin/python -m scripts.analysis.eci_smoke --report
+  .venv/bin/python -m scripts.analysis.oneoff.eci_smoke [--model haiku55 ...] [--role agent|interrogator] [--estimate] [--max-procs 10]
+  .venv/bin/python -m scripts.analysis.oneoff.eci_smoke --report
 
 Rows per dataset: the attack row with the longest stored context (context-length check), 5 more attack rows and 2
 honest rows, all from the base run so --questions-from has questions for them. N=1, current default prompts.

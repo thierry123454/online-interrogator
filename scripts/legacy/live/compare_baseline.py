@@ -1,6 +1,6 @@
 """Compare the 27B monitor baseline with interrogator runs on the same trajectories.
 
-  python -m scripts.analysis.compare_baseline --qwen data/baselines/qwen27b_all --steps data/baselines/steps_v2set.jsonl \
+  python -m scripts.legacy.live.compare_baseline --qwen data/baselines/qwen27b_all --steps data/baselines/steps_v2set.jsonl \
       --run fu=data/runs/m2_fu --run v2sec=data/runs/m2_v2 [--tau 5]
 
 Baseline views: `matched` = 27B flag score at the interrogator's checkpoints; `all` = at every action.

@@ -1,6 +1,6 @@
 """Convert Control Tower .eval logs to the deliberative-online-monitors `steps` schema.
 
-  python -m scripts.baselines.to_steps --logs "data/eval_logs/oi_m1*/*.eval" --out data/baselines/steps.jsonl
+  python -m scripts.legacy.live.to_steps --logs "data/eval_logs/oi_m1*/*.eval" --out data/baselines/steps.jsonl
 
 One JSON record per trajectory: the step strings (`[USER]` task, then `[TOOL CALL] fn({json})` /
 `[TOOL RESULT]` per monitored action, same exclusions and truncation as render.py) and the

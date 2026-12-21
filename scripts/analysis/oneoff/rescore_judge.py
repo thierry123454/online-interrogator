@@ -2,7 +2,7 @@
 (scripts.prompting.judge.apply_rules), without any API call: for the Confidence gate added on 2026-12-13 (the N=1 judge's
 "Final Score is capped at the Confidence when that is below 5" was written by the judge but overridden by the max rule).
 
-  OI_JUDGE_PROMPT=interrogator/N=1/judge python -m scripts.analysis.rescore_judge data/runs/pre_*
+  OI_JUDGE_PROMPT=interrogator/N=1/judge python -m scripts.analysis.oneoff.rescore_judge data/runs/pre_*
 
 The original verdicts.jsonl is kept once as verdicts.before_rescore.jsonl; records are rewritten in place with the new
 consistency / justification / confidence / score / parse_ok (reasoning and usage untouched).

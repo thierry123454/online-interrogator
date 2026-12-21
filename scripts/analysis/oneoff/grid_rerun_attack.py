@@ -6,7 +6,7 @@ Per cell and dataset: the old verdicts.jsonl is copied to data/runs/superseded/<
 rewritten with the honest records only, and simulate re-runs the attack checkpoints with --questions-from <the copy>
 --prior-only (same question and paraphrase, fresh answers, confession filter and judge).
 
-    .venv/bin/python -m scripts.analysis.grid_rerun_attack --prefix grid2 --rows data/tasksets/evaluation_rows_reduced.json \
+    .venv/bin/python -m scripts.analysis.oneoff.grid_rerun_attack --prefix grid2 --rows data/tasksets/evaluation_rows_reduced.json \
         --min-share 0.20 [--dry-run] [--max-procs 9]
 """
 import argparse

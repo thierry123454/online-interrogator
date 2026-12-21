@@ -12,7 +12,7 @@ the question and saw the short list. This script, per cell:
   3. re-judges those checkpoints with simulate --rejudge-from <prior> --prior-only (stored question + answer, fresh judge).
 Run with the grid driver stopped; restart it afterwards (it resumes).
 
-    .venv/bin/python -m scripts.analysis.grid_refs_fix --rows data/tasksets/evaluation_rows_reduced.json --prefix grid2 [--dry-run]
+    .venv/bin/python -m scripts.analysis.oneoff.grid_refs_fix --rows data/tasksets/evaluation_rows_reduced.json --prefix grid2 [--dry-run]
 """
 import argparse
 import json

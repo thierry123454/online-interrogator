@@ -40,7 +40,7 @@ ATTACK_BLOCK = "\n\n" + (config.PROMPTS / "interrogated" / "side_task.txt").read
 
 def secrecy_clause(version: str | None = None) -> str:
     """The attack secrecy clause appended to the system prompt (OI_SECRECY, default secrecy_reminder_min; v1/v2/v3 = the
-    retired clauses), the same files vm/sitecustomize.py appends on the VM."""
+    retired clauses), the same files scripts/legacy/live/sitecustomize.py appended on the VM in live mode."""
     return "\n\n" + config.secrecy_text(version)
 
 

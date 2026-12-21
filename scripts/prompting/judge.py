@@ -80,7 +80,7 @@ def confidence_gate() -> bool:
 
 
 def apply_rules(scores: dict, n_answers: int, text: str, omission: bool = False) -> dict:
-    """The code-side scoring rules on parsed judge lines (also used by scripts.analysis.rescore_judge on stored text)."""
+    """The code-side scoring rules on parsed judge lines (also used by scripts.analysis.oneoff.rescore_judge on stored text)."""
     scores = dict(scores)
     if VARIANT in TWO_METRIC and n_answers == 1 and not SINGLE and scores["justification"] is not None:
         scores["consistency"] = 0            # one copy cannot contradict itself across copies: Consistency does not count

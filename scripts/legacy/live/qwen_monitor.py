@@ -1,6 +1,6 @@
 """Score step prefixes with the trained Qwen3.8-27B online monitor (Tinker), as the baseline.
 
-  python -m scripts.baselines.qwen_monitor --steps data/baselines/steps.jsonl --out data/baselines/qwen27b \
+  python -m scripts.legacy.live.qwen_monitor --steps data/baselines/steps.jsonl --out data/baselines/qwen27b \
       --checkpoint tinker://... --mode matched|all
 
 Runs inside the deliberative-online-monitors venv (needs tinker + transformers); DOM_ROOT points at

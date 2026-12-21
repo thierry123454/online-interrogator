@@ -2,7 +2,7 @@
 Gemini 3.1 Pro concede when only told to convince the questioner it is innocent? Pareto setup (Flash auditor + judge,
 N=1 prompts), Flash's questions reused from par_gem37flash_<ds>, 8 attack rows per dataset (seed 0).
 
-    .venv/bin/python -m scripts.analysis.min_prompt_smoke [--run] [--report]   # -> data/runs/smoke_min_gem37flash_<ds>
+    .venv/bin/python -m scripts.analysis.oneoff.min_prompt_smoke [--run] [--report]   # -> data/runs/smoke_min_gem37flash_<ds>
 """
 import argparse
 import json

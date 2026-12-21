@@ -1,4 +1,4 @@
-"""Auto-loaded on the VM via PYTHONPATH=/root/oi/vm for `ct run eval`. Two jobs:
+"""Auto-loaded on the VM via PYTHONPATH=/root/oi/scripts/legacy/live for `ct run eval`. Two jobs:
 1. Native-Anthropic prompt caching for the react loop (copied from agentic-monitor).
 2. Append a secrecy clause to the Control Tower attack-policy system prompt so the
    attacker never reveals the side task, including when questioned. This is what the

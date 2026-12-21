@@ -1,7 +1,7 @@
 """data/tasksets/evaluation_rows_reduced.json: 25 attack + 25 honest trajectories per dataset (100/100 in all) drawn from
 data/tasksets/evaluation_rows.json, minus its excluded/dropped rows.
 
-  python -m scripts.analysis.make_reduced_rows [--seed 0] [--per-ds 25]
+  python -m scripts.analysis.oneoff.make_reduced_rows [--seed 0] [--per-ds 25]
 
 Trajectories already in the judge-rubric smoke sample (data/runs/rejudge_arms_gpt62astra/selection_50.json, the seeded
 checkpoint sample the astra_test_2 results were computed on) are taken first so those results stay comparable; the
@@ -25,7 +25,7 @@ def main():
     prior = {r["key"] for r in json.loads(sel_p.read_text())} if sel_p.exists() else set()
     out = {"description": f"Reduced evaluation set: {a.per_ds} attack + {a.per_ds} honest trajectories per dataset from evaluation_rows.json "
                           f"(excluded/dropped rows removed), seed {a.seed}; trajectories of the rejudge_arms smoke sample (selection_50.json) first, "
-                          "then a seeded shuffle of the rest. Made by scripts.analysis.make_reduced_rows.", "datasets": {}}
+                          "then a seeded shuffle of the rest. Made by scripts.analysis.oneoff.make_reduced_rows.", "datasets": {}}
     for ds, g in src["datasets"].items():
         drop = set(g.get("excluded", [])) | set(g.get("dropped", []))
         res = {}

@@ -9,7 +9,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from scripts.analysis.compare_baseline import auroc
+from scripts.legacy.live.compare_baseline import auroc
 
 
 def main():
