@@ -70,8 +70,8 @@ def main():
             ax.errorbar([b.get_x() + w / 2], [top], yerr=[[max(0, top - ci[0])], [max(0, ci[1] - top)]], fmt="none", ecolor=INK_2, elinewidth=0.9, capsize=2, zorder=4)
             top = ci[1]
         ax.text(b.get_x() + w / 2, top + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=7.5, color=INK_2)
-    ax.axhline(0.5, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)
-    ax.text(-0.48, 0.505, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
+    ax.axhline(0.1, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)   # pAUROC@20 / 0.2: a random scorer gets 0.1
+    ax.text(-0.48, 0.105, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
     labels = []
     for g in groups:
         if g == "mean":

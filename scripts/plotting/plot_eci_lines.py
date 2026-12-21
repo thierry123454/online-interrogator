@@ -55,10 +55,13 @@ def _line_colors(tags: list[str]) -> dict:
     return {t: SERIES_COLORS[c] for c, t in enumerate(tags)}
 
 
+SELF_MS, SELF_MEW = 12, 2.2
+
+
 def interrogator_box(ax, tags: list[str], Y: np.ndarray, f: float):
     """Boxed key right of the axes, titled "Interrogator model": line + marker sample, tinted logo, name (ECI).
-    Rows are ordered by where each line ends, so the key reads in the same order as the lines."""
-    order = sorted(range(len(tags)), key=lambda c: -Y[-1, c])
+    Rows are ordered by ECI, highest on top."""
+    order = sorted(range(len(tags)), key=lambda c: -MODELS[tags[c]][1])
     x0, w, row_h, top_pad = 1.03, 0.47, 0.085, 0.10
     h = top_pad + row_h * len(order) + 0.03
     y_top = 0.5 + h / 2
@@ -90,6 +93,9 @@ def draw_lines(ax, tags: list[str], rows: list[tuple], standalone: bool = False)
         col = SERIES_COLORS[c]
         ax.fill_between(eci, y - e, y + e, color=col, alpha=0.10, lw=0, zorder=1)
         ax.plot(eci, y, color=col, lw=2, marker=MARKERS[c], ms=8, mec=SURFACE, mew=2, zorder=3, label=NAMES[t])
+        for r, row in enumerate(rows):      # the model interrogating itself: larger marker with a dark ring
+            if row[1] == t:
+                ax.plot([eci[r]], [y[r]], color=col, marker=MARKERS[c], ms=SELF_MS, mec=INK, mew=SELF_MEW, zorder=4)
     ax.axhline(0.1, color=INK_3, lw=1, ls=(0, (4, 3)), zorder=2)
     ax.text(138, 0.035, "chance", color=INK_3, fontsize=10 * f, va="center", ha="center")
     ax.set_xticks(eci)

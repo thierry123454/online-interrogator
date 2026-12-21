@@ -147,8 +147,8 @@ def panel_quality(ax, tags, q):
                 ax.errorbar([b.get_x() + b.get_width() / 2], [top], yerr=[[top - ci[0]], [ci[1] - top]], fmt="none", ecolor=INK_2, elinewidth=1.0, capsize=2.5, zorder=4)
                 top = ci[1]
             ax.text(b.get_x() + b.get_width() / 2, top + 0.012, f"{b.get_height():.2f}", ha="center", va="bottom", fontsize=8, color=INK_2)
-    ax.axhline(0.5, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)
-    ax.text(-0.55, 0.505, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
+    ax.axhline(0.1, color=INK_3, lw=0.8, ls=(0, (3, 3)), zorder=2)   # pAUROC@20 / 0.2: a random scorer gets 0.1
+    ax.text(-0.55, 0.105, "chance", ha="left", va="bottom", fontsize=8.5, color=INK_3)
     ax.set_xticks(x)
     ax.set_xticklabels([f"{NAME[t]}\nECI {ECI[t]:g}" for t in tags], fontsize=9, color=INK_2)
     ax.set_xlim(-0.6, len(tags) - 0.4)

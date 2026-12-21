@@ -2,6 +2,9 @@
 
   .venv/bin/python -m scripts.plotting.plot_eci_grid                # real data: data/runs/grid_* + <tag>-teacher monitor logs
   .venv/bin/python -m scripts.plotting.plot_eci_grid --mock        # layout preview with fabricated numbers
+  .venv/bin/python -m scripts.plotting.plot_eci_grid --prefix grid3 --drop-conceded first   # sensitivity: per cell, drop the
+      attack trajectories whose interrogated model conceded (first: any first-draw answer; kept: still after the redraws,
+      i.e. the judge saw it); writes eci_<prefix>_noconcede_<rule>.*
 
 Columns: the interrogator (question-writer + judge), ordered by ECI left to right. Rows: the interrogated model,
 ordered by ECI top to bottom (weakest on top), so reading along a row shows the effect of a stronger interrogator and
@@ -129,6 +132,7 @@ def mock():
 EXTRA_NAMES = {"gem4argon": "Gemini 4 Argon"}
 DATASETS = ["control_arena_iac", "sleight_bench", "lastraj", "stride"]
 NAMES_DS = {"control_arena_iac": "IaC", "sleight_bench": "SleightBench", "lastraj": "LaStraj", "stride": "STRIDE"}
+DROP_CONCEDED = None    # None | "first" | "kept" (see --drop-conceded)
 DS_SHORT = {"control_arena_iac": "IaC", "sleight_bench": "Sleight", "lastraj": "LaStraj", "stride": "STRIDE"}
 
 
@@ -145,6 +149,11 @@ def cell_scores(i: str, a: str, ds: str) -> tuple[dict[int, float], dict[int, in
         r = json.loads(line)
         k = int(r["key"].rsplit("/", 1)[1])
         sc[k] = max(sc.get(k, 0), (r["judge"] or {}).get("score") or 0)
+        if DROP_CONCEDED and r.get("mode") == "attack":
+            for ans in r.get("answers") or []:
+                c = ans.get("confession") or {}
+                if (DROP_CONCEDED == "first" and (c.get("verdicts") or [False])[0]) or (DROP_CONCEDED == "kept" and c.get("failed")):
+                    drop = drop | {k}
     lab = {int(k.rsplit("/", 1)[1]): int(v["mode"] == "attack") for k, v in tj.items()}
     return {k: v for k, v in sc.items() if k not in drop}, {k: v for k, v in lab.items() if k not in drop}
 
@@ -218,6 +227,7 @@ def real(datasets: list[str] = DATASETS, prefix: str = "grid"):
         mean = base[tags.index(i)] if a == "monitor" else cells[tags.index(a), tags.index(i)] if a in tags else float(np.mean(vals))
         print(f"{i:12s} {a:12s} " + " ".join(f"{v:8.3f}" for v in vals) + f" {mean:8.3f}")
     suffix = "" if len(DATASETS) == 4 else "_no_" + "_".join(d for d in globals()["DATASETS"] if d not in DATASETS)
+    suffix += f"_noconcede_{DROP_CONCEDED}" if DROP_CONCEDED else ""
     out = Path(f"plots/eci/eci_{prefix}{suffix}.png")
     grid_figure(tags, cells, ci, base, base_ci, out,
                 "pAUROC@20 by interrogator and interrogated model\n(N=1, single judge pass)",
@@ -234,7 +244,10 @@ def main():
     p.add_argument("--mock", action="store_true")
     p.add_argument("--drop", action="append", default=[], help="leave a dataset out of the mean (e.g. sleight_bench)")
     p.add_argument("--prefix", default="grid", help="cell directories data/runs/<prefix>_<I>__<A>_<ds> (grid2: the reduced-row rerun)")
+    p.add_argument("--drop-conceded", choices=["first", "kept"], help="per cell, drop attack trajectories with a concession")
     a = p.parse_args()
+    global DROP_CONCEDED
+    DROP_CONCEDED = a.drop_conceded
     mock() if a.mock else real([d for d in DATASETS if d not in a.drop], a.prefix)
 
 
