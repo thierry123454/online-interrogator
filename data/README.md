@@ -9,5 +9,6 @@
 | `tasksets/` | `evaluation_rows.json` (the write-up's rows per dataset), `evaluation_rows_reduced.json`, `iac_redteam20.json`; `live/` = LinuxArena task lists of the legacy live mode | yes |
 | `eval_logs/`, `baselines/`, `rows/` | legacy live mode: Control Tower `.eval` logs, the 27B's live scores, saved row selections | no |
 
-The LinuxArena data (LaStraj and the goldset honest rows) asks never to appear in training corpora and STRIDE is gated
+The ControlArena IaC rollouts and the 27B landmark logs come from the companion project deliberative-online-monitors
+(github.com/aksh-n) and are shipped with permission. The LinuxArena data (LaStraj and the goldset honest rows) asks never to appear in training corpora and STRIDE is gated
 on HuggingFace: rebuild those parquets locally, do not commit or redistribute them.
